@@ -77,6 +77,20 @@ roomify/
 
 ---
 
+## Run in your browser with GitHub Codespaces (no installs)
+
+The repo includes a `.devcontainer` setup, so GitHub can run the whole app for you.
+
+1. On the repo page, click the green **Code** button → **Codespaces** tab → **Create codespace on main**.
+2. Wait for the first build (about 3–5 minutes). It installs Python and Node packages, then opens two terminals, **backend** and **website**, and starts both servers.
+3. When the **Ports** tab shows port **5173 (Roomify website)**, click the globe icon next to it to open the app in a new tab.
+
+**Making changes:** edit files in the codespace editor; the site reloads as you save (backend changes restart automatically). To publish them, open **Source Control** (the branch icon on the left), type a message, click **Commit**, then **Sync Changes**.
+
+**Coming back later:** github.com → your avatar → **Your codespaces**, and open the existing one. Codespaces stop after 30 minutes idle and have a free monthly allowance, so stop or delete ones you are not using.
+
+---
+
 ## Run locally on Windows (VS Code)
 
 ### 1. Install the tools (once)

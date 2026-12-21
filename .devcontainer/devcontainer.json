@@ -1,0 +1,30 @@
+{
+  // Opens Roomify in GitHub Codespaces (or VS Code Dev Containers) with
+  // Python and Node ready, installs everything, and starts both servers.
+  "name": "Roomify",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+  },
+
+  // Runs once, when the codespace is created.
+  "postCreateCommand": "pip install --user -r backend/requirements.txt && cd frontend && npm install",
+
+  // Runs every time you open the codespace: backend and website in two terminals.
+  "postAttachCommand": {
+    "backend": "cd backend && python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
+    "website": "cd frontend && npm run dev"
+  },
+
+  "forwardPorts": [5173, 8000],
+  "portsAttributes": {
+    "5173": { "label": "Roomify website", "onAutoForward": "openPreview" },
+    "8000": { "label": "Roomify API", "onAutoForward": "silent" }
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "bradlc.vscode-tailwindcss"]
+    }
+  }
+}

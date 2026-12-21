@@ -8,6 +8,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    // Allow the preview URLs GitHub Codespaces gives the dev server.
+    allowedHosts: [".app.github.dev"],
     proxy: {
       "/api": {
         target: "http://127.0.0.1:8000",
