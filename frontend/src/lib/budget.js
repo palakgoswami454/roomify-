@@ -5,13 +5,15 @@ import { CATEGORIES } from "./constants";
  * Runs in the browser so changes (replace / remove / add) update instantly.
  */
 export function summarizeBudget(items, budget) {
-  const total = items.reduce((sum, item) => sum + item.price, 0);
+  const lineTotal = (item) => item.price * (item.quantity ?? 1);
+  const total = items.reduce((sum, item) => sum + lineTotal(item), 0);
   const breakdown = items
     .map((item) => ({
       category: item.category,
       label: CATEGORIES[item.category]?.label ?? item.category,
-      amount: item.price,
-      share: total ? item.price / total : 0,
+      quantity: item.quantity ?? 1,
+      amount: lineTotal(item),
+      share: total ? lineTotal(item) / total : 0,
     }))
     .sort((a, b) => b.amount - a.amount);
 

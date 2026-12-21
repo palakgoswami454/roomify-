@@ -4,6 +4,7 @@ import { AnimatePresence } from "framer-motion";
 import { Bookmark, LayoutGrid, Pencil, Plus } from "lucide-react";
 import PageTransition from "../components/PageTransition";
 import ProductCard from "../components/ProductCard";
+import PlanPicker from "../components/PlanPicker";
 import BudgetPanel from "../components/BudgetPanel";
 import AlternativesModal from "../components/AlternativesModal";
 import SaveDesignDialog from "../components/SaveDesignDialog";
@@ -12,11 +13,11 @@ import FurnitureGlyph from "../components/FurnitureGlyph";
 import { useDesign } from "../context/DesignContext";
 import { useToast } from "../context/ToastContext";
 import { summarizeBudget } from "../lib/budget";
-import { ROOM_BY_ID, STYLE_BY_ID } from "../lib/constants";
+import { CATEGORIES, ROOM_BY_ID, STYLE_BY_ID } from "../lib/constants";
 import { formatINR, formatMeters } from "../lib/format";
 
 export default function Design() {
-  const { design, hasPlan, replaceItem, removeItem, addItem } = useDesign();
+  const { design, hasPlan, replaceItem, removeItem, addItem, selectPlan, setQuantity } = useDesign();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [modal, setModal] = useState(null); // { mode: "replace" | "add", item? }
@@ -52,6 +53,21 @@ export default function Design() {
     setModal(null);
   };
 
+  const pieceCount = items.reduce((n, i) => n + (i.quantity ?? 1), 0);
+  const currentPlan = design.plans?.find((p) => p.id === design.selectedPlan);
+  const customised = Boolean(currentPlan) && (
+    currentPlan.items.length !== items.length
+    || currentPlan.items.some((p) => !items.find((i) => i.id === p.id && (i.quantity ?? 1) === (p.quantity ?? 1)))
+  );
+
+  const handleSelectPlan = (planId) => {
+    selectPlan(planId);
+    const plan = design.plans.find((p) => p.id === planId);
+    notify(`Switched to the ${plan.label} plan: ${formatINR(plan.total_cost)}.`);
+  };
+
+  const handleQuantity = (item, quantity) => setQuantity(item.id, quantity);
+
   const handleRemove = (item) => {
     removeItem(item.id);
     notify(`Removed ${item.name}. ${formatINR(item.price)} back in your budget.`);
@@ -68,8 +84,8 @@ export default function Design() {
               {style.label} {room.label.toLowerCase()}
             </h1>
             <p className="mt-2 text-ink/60 tabular-nums">
-              {formatMeters(setup.lengthCm)} by {formatMeters(setup.widthCm)}, {items.length}{" "}
-              {items.length === 1 ? "piece" : "pieces"}
+              {formatMeters(setup.lengthCm)} by {formatMeters(setup.widthCm)}, {pieceCount}{" "}
+              {pieceCount === 1 ? "piece" : "pieces"} to buy
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -84,6 +100,14 @@ export default function Design() {
             </button>
           </div>
         </div>
+
+        <PlanPicker
+          plans={design.plans}
+          selectedPlan={design.selectedPlan}
+          customised={customised}
+          budget={setup.budget}
+          onSelect={handleSelectPlan}
+        />
 
         {/* Overview: room photo, aesthetic, budget */}
         <div className="mt-10 grid gap-6 lg:grid-cols-[1.25fr_1fr]">
@@ -135,6 +159,13 @@ export default function Design() {
           <BudgetPanel summary={summary} budget={setup.budget} />
         </div>
 
+        {setup.owned?.length > 0 && (
+          <p className="mt-6 rounded-2xl bg-sage-soft/60 px-5 py-3 text-sm text-olive">
+            Already in the room, not bought:{" "}
+            {setup.owned.map((o) => CATEGORIES[o.category]?.label.toLowerCase()).join(", ")}. It&apos;s on the floor plan too.
+          </p>
+        )}
+
         {design.warnings?.length > 0 && (
           <div className="mt-6 space-y-2">
             {design.warnings.map((warning) => (
@@ -178,6 +209,7 @@ export default function Design() {
                   item={item}
                   onReplace={(it) => setModal({ mode: "replace", item: it })}
                   onRemove={handleRemove}
+                  onQuantity={handleQuantity}
                 />
               ))}
             </AnimatePresence>

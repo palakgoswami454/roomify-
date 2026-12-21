@@ -66,6 +66,8 @@ export const getRecommendations = (setup) =>
       categories: setup.categories,
       catalog: setup.catalog ?? "real",
       room_palette: setup.matchRoomColours && setup.roomPalette?.length ? setup.roomPalette : null,
+      quantities: setup.quantities ?? {},
+      owned: setup.owned ?? [],
     },
   });
 

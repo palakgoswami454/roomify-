@@ -12,9 +12,10 @@ import { clampToRoom, completeLayout, findOverlaps, fitsInRoom } from "../lib/la
 import { formatMeters } from "../lib/format";
 
 export default function Planner() {
-  const { design, room, setLayout, resetLayout } = useDesign();
+  const { design, room, pieces, setLayout, resetLayout } = useDesign();
   const { notify } = useToast();
-  const { items, setup } = design;
+  const { setup } = design;
+  const items = pieces; // products × quantity, plus furniture the user already owns
   const [selectedId, setSelectedId] = useState(null);
   const [showGrid, setShowGrid] = useState(true);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -177,7 +178,9 @@ export default function Planner() {
                               ? `Overlaps the ${partners.join(" and ")}`
                               : isRug
                                 ? "Sits under other pieces"
-                                : `${Math.round(item.width_cm)} × ${Math.round(item.depth_cm)} cm`}
+                                : item.owned
+                                  ? `Already yours, about ${Math.round(item.width_cm)} × ${Math.round(item.depth_cm)} cm`
+                                  : `${Math.round(item.width_cm)} × ${Math.round(item.depth_cm)} cm`}
                           </span>
                         </span>
                       </button>

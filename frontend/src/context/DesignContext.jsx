@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { STYLE_BY_ID } from "../lib/constants";
 import { loadDraft, saveDesign, saveDraft } from "../lib/storage";
-import { completeLayout } from "../lib/layout";
+import { completeLayout, expandPieces, pruneLayout, renameLayout } from "../lib/layout";
 
 // The design currently being worked on: room setup, chosen furniture and floor plan.
 const DesignContext = createContext(null);
@@ -14,6 +14,8 @@ export const EMPTY_SETUP = {
   budget: 150000,
   style: "japandi",
   categories: ["sofa", "coffee_table", "tv_unit", "rug", "floor_lamp"],
+  quantities: {}, // { nightstand: 2 }
+  owned: [], // [{ category, width_cm, depth_cm }] furniture already in the room
   catalog: "real",
   photo: null,
   analysis: null, // result of /api/analyze-photo for the current photo
@@ -26,11 +28,33 @@ const EMPTY_DESIGN = {
   name: "",
   setup: EMPTY_SETUP,
   items: [],
+  plans: [], // Save / Balanced / Splurge from the recommender
+  selectedPlan: null, // id of the plan the items came from
   palette: [],
   warnings: [],
   layout: {},
   generatedAt: null,
 };
+
+/** Fill in placements for every piece (products × quantity + owned furniture). */
+function layoutFor(items, setup, layout) {
+  const pieces = expandPieces(items, setup.owned);
+  const room = { lengthCm: setup.lengthCm, widthCm: setup.widthCm };
+  return completeLayout(pieces, pruneLayout(layout, pieces), room);
+}
+
+/** Reuse placements by category when switching plans, so the room doesn't reshuffle. */
+function carryPlacements(oldItems, newItems, layout) {
+  const next = { ...layout };
+  for (const item of newItems) {
+    const before = oldItems.find((o) => o.category === item.category);
+    if (before && before.id !== item.id) Object.assign(next, renameLayout(
+      Object.fromEntries(Object.entries(layout).filter(([k]) => k === before.id || k.startsWith(`${before.id}#`))),
+      before.id, item.id,
+    ));
+  }
+  return next;
+}
 
 export function DesignProvider({ children }) {
   const [design, setDesign] = useState(() => {
@@ -50,63 +74,83 @@ export function DesignProvider({ children }) {
     () => ({ lengthCm: design.setup.lengthCm, widthCm: design.setup.widthCm }),
     [design.setup.lengthCm, design.setup.widthCm],
   );
+  const pieces = useMemo(() => expandPieces(design.items, design.setup.owned), [design.items, design.setup.owned]);
 
   const updateSetup = useCallback((changes) => {
     setDesign((d) => ({ ...d, setup: { ...d.setup, ...changes } }));
   }, []);
 
-  /** Store a fresh plan from the recommender (keeps the saved-design id so Save updates it). */
-  const applyPlan = useCallback((setup, plan) => {
+  /** Store a fresh recommendation (keeps the saved-design id so Save updates it). */
+  const applyPlan = useCallback((setup, response) => {
+    setDesign((d) => ({
+      ...d,
+      setup,
+      items: response.items,
+      plans: response.plans ?? [],
+      selectedPlan: response.selected_plan ?? null,
+      palette: response.palette?.length ? response.palette : STYLE_BY_ID[setup.style]?.palette ?? [],
+      warnings: response.warnings ?? [],
+      layout: layoutFor(response.items, setup, {}),
+      generatedAt: new Date().toISOString(),
+    }));
+  }, []);
+
+  /** Switch to another of the recommender's plans. */
+  const selectPlan = useCallback((planId) => {
     setDesign((d) => {
-      const roomSize = { lengthCm: setup.lengthCm, widthCm: setup.widthCm };
-      return {
-        ...d,
-        setup,
-        items: plan.items,
-        palette: plan.palette?.length ? plan.palette : STYLE_BY_ID[setup.style]?.palette ?? [],
-        warnings: plan.warnings ?? [],
-        layout: completeLayout(plan.items, {}, roomSize),
-        generatedAt: new Date().toISOString(),
-      };
+      const plan = d.plans.find((p) => p.id === planId);
+      if (!plan) return d;
+      const layout = carryPlacements(d.items, plan.items, d.layout);
+      return { ...d, items: plan.items, selectedPlan: plan.id, layout: layoutFor(plan.items, d.setup, layout) };
     });
   }, []);
 
   const replaceItem = useCallback((oldId, product) => {
     setDesign((d) => {
-      const items = d.items.map((item) => (item.id === oldId ? product : item));
-      const layout = { ...d.layout };
+      const old = d.items.find((i) => i.id === oldId);
+      const replacement = { ...product, quantity: old?.quantity ?? 1 };
+      const items = d.items.map((item) => (item.id === oldId ? replacement : item));
       // The new piece takes the old one's spot and rotation.
-      if (layout[oldId]) layout[product.id] = layout[oldId];
-      delete layout[oldId];
-      return { ...d, items, layout: completeLayout(items, layout, room) };
+      const layout = renameLayout(d.layout, oldId, product.id);
+      return { ...d, items, layout: layoutFor(items, d.setup, layout) };
     });
-  }, [room]);
+  }, []);
+
+  const setQuantity = useCallback((id, quantity) => {
+    setDesign((d) => {
+      const items = d.items.map((item) => (item.id === id ? { ...item, quantity } : item));
+      const target = items.find((i) => i.id === id);
+      const quantities = { ...d.setup.quantities, [target.category]: quantity };
+      const setup = { ...d.setup, quantities };
+      return { ...d, items, setup, layout: layoutFor(items, setup, d.layout) };
+    });
+  }, []);
 
   const removeItem = useCallback((id) => {
     setDesign((d) => {
-      const layout = { ...d.layout };
-      delete layout[id];
-      return { ...d, items: d.items.filter((item) => item.id !== id), layout };
+      const items = d.items.filter((item) => item.id !== id);
+      return { ...d, items, layout: layoutFor(items, d.setup, d.layout) };
     });
   }, []);
 
   const addItem = useCallback((product) => {
     setDesign((d) => {
-      const items = [...d.items, product];
+      const items = [...d.items, { ...product, quantity: product.quantity ?? 1 }];
       const categories = d.setup.categories.includes(product.category)
         ? d.setup.categories
         : [...d.setup.categories, product.category];
-      return { ...d, items, setup: { ...d.setup, categories }, layout: completeLayout(items, d.layout, room) };
+      const setup = { ...d.setup, categories };
+      return { ...d, items, setup, layout: layoutFor(items, setup, d.layout) };
     });
-  }, [room]);
+  }, []);
 
   const setLayout = useCallback((layout) => {
     setDesign((d) => ({ ...d, layout: typeof layout === "function" ? layout(d.layout) : layout }));
   }, []);
 
   const resetLayout = useCallback(() => {
-    setDesign((d) => ({ ...d, layout: completeLayout(d.items, {}, room) }));
-  }, [room]);
+    setDesign((d) => ({ ...d, layout: layoutFor(d.items, d.setup, {}) }));
+  }, []);
 
   /** Save to localStorage; returns the stored design. Throws a readable error if storage is full. */
   const save = useCallback((name) => {
@@ -117,12 +161,8 @@ export function DesignProvider({ children }) {
 
   const openDesign = useCallback((saved) => {
     const setup = { ...EMPTY_SETUP, ...saved.setup };
-    setDesign({
-      ...EMPTY_DESIGN,
-      ...saved,
-      setup,
-      layout: completeLayout(saved.items ?? [], saved.layout ?? {}, setup),
-    });
+    const items = saved.items ?? [];
+    setDesign({ ...EMPTY_DESIGN, ...saved, setup, layout: layoutFor(items, setup, saved.layout ?? {}) });
   }, []);
 
   const startOver = useCallback(() => setDesign(EMPTY_DESIGN), []);
@@ -131,10 +171,13 @@ export function DesignProvider({ children }) {
     () => ({
       design,
       room,
+      pieces,
       hasPlan: design.items.length > 0 || Boolean(design.generatedAt),
       updateSetup,
       applyPlan,
+      selectPlan,
       replaceItem,
+      setQuantity,
       removeItem,
       addItem,
       setLayout,
@@ -143,7 +186,8 @@ export function DesignProvider({ children }) {
       openDesign,
       startOver,
     }),
-    [design, room, updateSetup, applyPlan, replaceItem, removeItem, addItem, setLayout, resetLayout, save, openDesign, startOver],
+    [design, room, pieces, updateSetup, applyPlan, selectPlan, replaceItem, setQuantity, removeItem, addItem,
+      setLayout, resetLayout, save, openDesign, startOver],
   );
 
   return <DesignContext.Provider value={value}>{children}</DesignContext.Provider>;

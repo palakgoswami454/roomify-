@@ -44,8 +44,9 @@ export default function AlternativesModal({ open, onClose, mode, item, addableCa
     };
   }, [open, category, setup, items]);
 
-  const currentTotal = items.reduce((sum, i) => sum + i.price, 0);
-  const basePrice = mode === "replace" && item ? item.price : 0;
+  const currentTotal = items.reduce((sum, i) => sum + i.price * (i.quantity ?? 1), 0);
+  const quantity = mode === "replace" && item ? item.quantity ?? 1 : 1;
+  const basePrice = mode === "replace" && item ? item.price * quantity : 0;
   const categoryLabel = category ? CATEGORIES[category]?.label.toLowerCase() : "item";
 
   return (
@@ -95,7 +96,7 @@ export default function AlternativesModal({ open, onClose, mode, item, addableCa
       {status === "ready" && options.length > 0 && (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {options.map((option) => {
-            const newTotal = currentTotal - basePrice + option.price;
+            const newTotal = currentTotal - basePrice + option.price * quantity;
             const over = newTotal - setup.budget;
             const disabled = over > 0;
             return (
@@ -122,7 +123,7 @@ export default function AlternativesModal({ open, onClose, mode, item, addableCa
                       {disabled
                         ? `Over budget by ${formatINR(over)}`
                         : mode === "replace"
-                          ? formatDelta(option.price - basePrice)
+                          ? formatDelta(option.price * quantity - basePrice)
                           : `Adds ${formatINR(option.price)}`}
                     </span>
                   </div>

@@ -226,7 +226,7 @@ export default function FloorPlanCanvas({
                 <ellipse
                   rx={item.width_cm / 2}
                   ry={item.depth_cm / 2}
-                  fill={overlapping ? "#F4E2DA" : fill}
+                  fill={overlapping ? "#F4E2DA" : item.owned ? "#E4E1DA" : fill}
                   fillOpacity={overlapping ? 1 : 0.55}
                   stroke={overlapping ? "#A3472F" : selected ? "#A8844A" : stroke}
                   strokeWidth={selected || overlapping ? 3 : 1.5}
@@ -238,11 +238,11 @@ export default function FloorPlanCanvas({
                   width={item.width_cm}
                   height={item.depth_cm}
                   rx={isRug ? 2 : Math.min(8, Math.min(item.width_cm, item.depth_cm) * 0.08)}
-                  fill={overlapping ? "#F4E2DA" : isRug ? palette[0] ?? "#EDE4D3" : fill}
+                  fill={overlapping ? "#F4E2DA" : item.owned ? "#E4E1DA" : isRug ? palette[0] ?? "#EDE4D3" : fill}
                   fillOpacity={isRug ? 0.9 : overlapping ? 1 : 0.55}
                   stroke={overlapping ? "#A3472F" : selected ? "#A8844A" : stroke}
                   strokeWidth={selected || overlapping ? 3 : 1.5}
-                  strokeDasharray={selected ? "8 5" : undefined}
+                  strokeDasharray={selected ? "8 5" : item.owned ? "3 4" : undefined}
                 />
               )}
               <PieceDetail category={item.category} w={item.width_cm} d={item.depth_cm} stroke={stroke} />

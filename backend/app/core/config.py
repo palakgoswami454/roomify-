@@ -115,5 +115,28 @@ STYLE_AFFINITY = {
 # Items from other styles are only considered when they mix reasonably well.
 MIN_STYLE_AFFINITY = 0.4
 
+# Item types that can come in more than one (the value is the most allowed).
+MAX_QUANTITY = {
+    "nightstand": 2, "armchair": 4, "side_table": 3, "office_chair": 4,
+    "floor_lamp": 3, "planter": 4, "bookshelf": 3,
+}
+
+# The three plans returned for every brief.
+#   spend - share of the budget the plan aims to use
+#   cap   - hard limit as a share of the budget (falls back to 1.0 if nothing fits)
+#   eager - 0-1, how strongly a piece is rewarded for using its share of the budget
+#           (low: cheaper pieces score almost as well; high: spending up to the share pays off)
+PLAN_TIERS = [
+    {"id": "save", "label": "Save", "spend": 0.55, "cap": 0.7, "eager": 0.15,
+     "description": "Spends well under your budget on solid basics."},
+    {"id": "balanced", "label": "Balanced", "spend": 0.85, "cap": 1.0, "eager": 0.5,
+     "description": "The best mix of style and price for your budget."},
+    {"id": "splurge", "label": "Splurge", "spend": 1.0, "cap": 1.0, "eager": 0.9,
+     "description": "Uses most of your budget on the strongest pieces."},
+]
+
+# How much matching colours and finishes across the room counts (0 = ignore).
+COHERENCE_WEIGHT = 0.15
+
 # Furniture (excluding rugs) should leave room to walk around.
 MAX_FURNISHED_SHARE = 0.55

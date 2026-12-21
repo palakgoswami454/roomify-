@@ -1,12 +1,14 @@
 import { motion } from "framer-motion";
-import { ExternalLink, RefreshCw, Trash2 } from "lucide-react";
+import { ExternalLink, Minus, Plus, RefreshCw, Trash2 } from "lucide-react";
 import SmartImage from "./SmartImage";
 import SampleBadge from "./SampleBadge";
-import { CATEGORIES } from "../lib/constants";
+import { CATEGORIES, MAX_QUANTITY } from "../lib/constants";
 import { formatDims, formatINR, formatMonth } from "../lib/format";
 
-export default function ProductCard({ item, onReplace, onRemove }) {
+export default function ProductCard({ item, onReplace, onRemove, onQuantity }) {
   const category = CATEGORIES[item.category]?.label ?? item.category;
+  const quantity = item.quantity ?? 1;
+  const maxQuantity = MAX_QUANTITY[item.category] ?? 1;
 
   return (
     <motion.article
@@ -30,6 +32,35 @@ export default function ProductCard({ item, onReplace, onRemove }) {
         </div>
         {item.is_sample === false && item.price_checked && (
           <p className="mt-1 text-[0.78rem] text-ink/50">Price as of {formatMonth(item.price_checked)}</p>
+        )}
+
+        {maxQuantity > 1 && onQuantity && (
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-ivory px-3 py-2">
+            <div className="flex items-center gap-1" role="group" aria-label={`How many ${category.toLowerCase()}`}>
+              <button
+                type="button"
+                className="rounded-full p-1.5 hover:bg-linen disabled:opacity-30"
+                onClick={() => onQuantity(item, quantity - 1)}
+                disabled={quantity <= 1}
+                aria-label="One fewer"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <span className="min-w-6 text-center text-sm font-medium tabular-nums" aria-live="polite">{quantity}</span>
+              <button
+                type="button"
+                className="rounded-full p-1.5 hover:bg-linen disabled:opacity-30"
+                onClick={() => onQuantity(item, quantity + 1)}
+                disabled={quantity >= maxQuantity}
+                aria-label="One more"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <span className="text-sm tabular-nums text-ink/70">
+              {quantity > 1 ? `${formatINR(item.price * quantity)} for ${quantity}` : "1 piece"}
+            </span>
+          </div>
         )}
 
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[0.85rem] text-ink/70">

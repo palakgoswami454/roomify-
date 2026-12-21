@@ -93,6 +93,7 @@ export const ROOM_TYPES = [
     allowed: ["bed", "wardrobe", "nightstand", "dresser", "desk", "office_chair", "armchair",
       "bookshelf", "floor_lamp", "rug", "planter", "tv_unit"],
     defaults: ["bed", "wardrobe", "nightstand", "rug", "floor_lamp"],
+    defaultQuantities: { nightstand: 2 },
   },
   {
     id: "living_room",
@@ -120,6 +121,18 @@ export const LIMITS = {
   minBudget: 1000,
   maxBudget: 10000000,
   maxPhotoMb: 10,
+};
+
+// Item types that can come in more than one, and the most allowed (mirrors the backend).
+export const MAX_QUANTITY = {
+  nightstand: 2, armchair: 4, side_table: 3, office_chair: 4, floor_lamp: 3, planter: 4, bookshelf: 3,
+};
+
+// Typical footprints (cm) for furniture the user already owns, so it can go on the floor plan.
+export const OWNED_SIZES = {
+  sofa: [200, 90], armchair: [75, 80], coffee_table: [90, 55], tv_unit: [150, 40], side_table: [45, 45],
+  bed: [165, 210], wardrobe: [120, 60], nightstand: [45, 40], dresser: [80, 48], desk: [120, 60],
+  office_chair: [65, 65], bookshelf: [80, 30], floor_lamp: [35, 35], rug: [160, 230], planter: [30, 30],
 };
 
 export const BUDGET_PRESETS = [50000, 100000, 250000, 500000];

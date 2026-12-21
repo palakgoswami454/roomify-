@@ -187,3 +187,52 @@ export function completeLayout(items, layout, room) {
   }
   return next;
 }
+
+// --------------------------------------------------------------------------- //
+// Pieces: what actually stands in the room.
+//   * an item with quantity 2 becomes two pieces ("id" and "id#2")
+//   * furniture the user already owns becomes a piece too ("owned-bed")
+// The layout is keyed by piece id. The first copy keeps the product id, so
+// layouts saved before quantities existed still work.
+// --------------------------------------------------------------------------- //
+export function expandPieces(items, owned = []) {
+  const pieces = [];
+  for (const item of items) {
+    const count = Math.max(1, item.quantity ?? 1);
+    for (let k = 1; k <= count; k += 1) {
+      pieces.push({ ...item, id: k === 1 ? item.id : `${item.id}#${k}`, productId: item.id, copy: k });
+    }
+  }
+  for (const o of owned) {
+    pieces.push({
+      id: `owned-${o.category}`,
+      productId: null,
+      category: o.category,
+      name: `Your ${(CATEGORIES[o.category]?.label ?? o.category).toLowerCase()}`,
+      width_cm: o.width_cm,
+      depth_cm: o.depth_cm,
+      height_cm: null,
+      shape: ["floor_lamp", "planter"].includes(o.category) ? "round" : "rect",
+      owned: true,
+      price: 0,
+    });
+  }
+  return pieces;
+}
+
+/** Move every copy of one product's placements to a new product id (used by Replace). */
+export function renameLayout(layout, oldId, newId) {
+  const next = {};
+  for (const [key, placement] of Object.entries(layout)) {
+    if (key === oldId) next[newId] = placement;
+    else if (key.startsWith(`${oldId}#`)) next[`${newId}${key.slice(oldId.length)}`] = placement;
+    else next[key] = placement;
+  }
+  return next;
+}
+
+/** Keep placements only for pieces that still exist. */
+export function pruneLayout(layout, pieces) {
+  const keep = new Set(pieces.map((p) => p.id));
+  return Object.fromEntries(Object.entries(layout).filter(([key]) => keep.has(key)));
+}

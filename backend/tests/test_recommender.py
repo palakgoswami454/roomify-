@@ -89,3 +89,46 @@ def test_alternatives_exclude_current_item():
         "category": first["category"], "exclude_ids": [first["id"]],
     }).json()
     assert alts and all(a["id"] != first["id"] and a["category"] == first["category"] for a in alts)
+
+
+BEDROOM = {
+    "room_type": "bedroom", "length_cm": 350, "width_cm": 300, "style": "cozy", "budget": 90000,
+    "categories": ["bed", "wardrobe", "nightstand", "rug", "floor_lamp"],
+}
+
+
+def test_every_plan_stays_within_budget_and_is_distinct():
+    data = client.post("/api/recommend", json={**LIVING_ROOM, "budget": 60000}).json()
+    assert data["plans"]
+    keys = set()
+    for plan in data["plans"]:
+        assert plan["total_cost"] <= 60000
+        assert plan["total_cost"] == sum(i["price"] * i["quantity"] for i in plan["items"])
+        keys.add(tuple(sorted(i["id"] for i in plan["items"])))
+    assert len(keys) == len(data["plans"])
+    assert data["selected_plan"] in {p["id"] for p in data["plans"]}
+    costs = [p["total_cost"] for p in data["plans"]]
+    assert costs == sorted(costs)
+
+
+def test_quantities_multiply_the_cost():
+    data = client.post("/api/recommend", json={**BEDROOM, "quantities": {"nightstand": 2}}).json()
+    nightstand = next(i for i in data["items"] if i["category"] == "nightstand")
+    assert nightstand["quantity"] == 2
+    spend = next(r for r in data["category_breakdown"] if r["category"] == "nightstand")
+    assert spend["amount"] == nightstand["price"] * 2
+
+
+def test_quantity_limits_and_owned_overlap_are_rejected():
+    assert client.post("/api/recommend", json={**BEDROOM, "quantities": {"bed": 2}}).status_code == 422
+    assert client.post("/api/recommend", json={**BEDROOM, "quantities": {"nightstand": 5}}).status_code == 422
+    owned_bed = [{"category": "bed", "width_cm": 165, "depth_cm": 210}]
+    assert client.post("/api/recommend", json={**BEDROOM, "owned": owned_bed}).status_code == 422
+
+
+def test_owned_items_are_not_bought():
+    owned_bed = [{"category": "bed", "width_cm": 165, "depth_cm": 210}]
+    payload = {**BEDROOM, "categories": ["wardrobe", "nightstand"], "owned": owned_bed}
+    data = client.post("/api/recommend", json=payload).json()
+    assert data["feasible"] is True
+    assert {i["category"] for i in data["items"]} == {"wardrobe", "nightstand"}

@@ -55,7 +55,7 @@ export default function BudgetPanel({ summary, budget }) {
             {summary.breakdown.map((row) => (
               <li key={row.category + row.amount}>
                 <div className="flex justify-between gap-3 text-[0.85rem]">
-                  <span className="text-ink/75">{row.label}</span>
+                  <span className="text-ink/75">{row.label}{row.quantity > 1 ? ` × ${row.quantity}` : ""}</span>
                   <span className="tabular-nums text-ink/60">
                     {formatINR(row.amount)} <span className="text-ink/40">({Math.round(row.share * 100)}%)</span>
                   </span>

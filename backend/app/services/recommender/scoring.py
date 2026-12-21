@@ -34,25 +34,38 @@ def fits_room(product: Product, length_cm: float, width_cm: float) -> bool:
     return product.width_cm * product.depth_cm <= max_share * length_cm * width_cm
 
 
-def budget_targets(categories: List[str], budget: int) -> Dict[str, float]:
-    """Split the budget across categories by their typical share of spend."""
-    total_weight = sum(CATEGORIES[c]["weight"] for c in categories) or 1
-    return {c: budget * CATEGORIES[c]["weight"] / total_weight for c in categories}
+def budget_targets(categories: List[str], budget: float,
+                   quantities: Optional[Dict[str, int]] = None) -> Dict[str, float]:
+    """
+    Split the budget across categories by their typical share of spend.
+    Returns the target price for ONE piece; extra pieces (2 nightstands) widen the
+    category's share a little, then the share is divided between them.
+    """
+    quantities = quantities or {}
+
+    def weight(c: str) -> float:
+        return CATEGORIES[c]["weight"] * (1 + 0.7 * (quantities.get(c, 1) - 1))
+
+    total_weight = sum(weight(c) for c in categories) or 1
+    return {c: budget * weight(c) / total_weight / quantities.get(c, 1) for c in categories}
 
 
-def budget_fit(price: float, target: float) -> float:
-    """1.0 at the target; cheaper items still score well, pricier ones drop fast."""
+def budget_fit(price: float, target: float, eager: float = 0.5) -> float:
+    """
+    1.0 at the target; pricier pieces drop fast. Below the target, `eager` (0-1)
+    decides how much cheaper pieces lose: 0 = no penalty, 1 = score falls to 0.
+    """
     if target <= 0:
         return 0.0
     if price <= target:
-        return 0.5 + 0.5 * price / target
+        return (1 - eager) + eager * price / target
     return max(0.0, 1.0 - (price - target) / target)
 
 
 def product_score(product: Product, wanted_style: str, target: float,
-                  room_palette: Optional[Sequence[str]] = None) -> float:
+                  room_palette: Optional[Sequence[str]] = None, eager: float = 0.5) -> float:
     base = (STYLE_WEIGHT * style_score(product.style, wanted_style)
-            + BUDGET_WEIGHT * budget_fit(product.price, target))
+            + BUDGET_WEIGHT * budget_fit(product.price, target, eager))
     if room_palette:
         base = (1 - ROOM_COLOUR_WEIGHT) * base + ROOM_COLOUR_WEIGHT * room_fit(product.colour, room_palette)
     return round(base, 4)

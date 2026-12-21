@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ImagePlus, Loader2, X } from "lucide-react";
+import { Check, ImagePlus, Loader2, Minus, Plus, X } from "lucide-react";
 import PageTransition from "../components/PageTransition";
 import SmartImage from "../components/SmartImage";
 import { useDesign } from "../context/DesignContext";
@@ -9,7 +9,7 @@ import { useToast } from "../context/ToastContext";
 import { analyzePhoto, getRecommendations } from "../lib/api";
 import PhotoInsights, { DetectionOverlay } from "../components/PhotoInsights";
 import { prepareRoomPhoto } from "../lib/image";
-import { BUDGET_PRESETS, CATALOG_OPTIONS, CATEGORIES, LIMITS, ROOM_BY_ID, ROOM_TYPES, STYLE_BY_ID, STYLES } from "../lib/constants";
+import { BUDGET_PRESETS, CATALOG_OPTIONS, CATEGORIES, LIMITS, MAX_QUANTITY, OWNED_SIZES, ROOM_BY_ID, ROOM_TYPES, STYLE_BY_ID, STYLES } from "../lib/constants";
 import { CM_PER_FOOT, formatINR } from "../lib/format";
 
 const toUnit = (cm, unit) => {
@@ -74,6 +74,8 @@ export default function Setup() {
     categories: initial.categories,
     style: initial.style,
     catalog: initial.catalog ?? "real",
+    quantities: initial.quantities ?? {},
+    owned: initial.owned ?? [],
     roomPalette: initial.roomPalette ?? [],
     matchRoomColours: initial.matchRoomColours ?? true,
   });
@@ -132,7 +134,13 @@ export default function Setup() {
     set({ photo: null, roomPalette: [] });
   };
 
-  const changeRoomType = (roomType) => set({ roomType, categories: ROOM_BY_ID[roomType].defaults });
+  const changeRoomType = (roomType) =>
+    set({
+      roomType,
+      categories: ROOM_BY_ID[roomType].defaults,
+      quantities: ROOM_BY_ID[roomType].defaultQuantities ?? {},
+      owned: form.owned.filter((o) => ROOM_BY_ID[roomType].allowed.includes(o.category)),
+    });
 
   const changeUnit = (unit) => {
     if (unit === form.unit) return;
@@ -140,11 +148,40 @@ export default function Setup() {
     set({ unit, length: convert(form.length), width: convert(form.width) });
   };
 
+  const isOwned = (id) => form.owned.some((o) => o.category === id);
+
+  // A piece is either needed or already owned, never both.
   const toggleCategory = (id) =>
     set({
       categories: form.categories.includes(id)
         ? form.categories.filter((c) => c !== id)
         : [...form.categories, id],
+      owned: form.owned.filter((o) => o.category !== id),
+    });
+
+  const setQuantity = (id, quantity) => set({ quantities: { ...form.quantities, [id]: quantity } });
+
+  const ownedEntry = (id) => {
+    const [width, depth] = OWNED_SIZES[id] ?? [60, 60];
+    return { category: id, width_cm: width, depth_cm: depth };
+  };
+
+  const toggleOwned = (id) =>
+    set({
+      owned: isOwned(id) ? form.owned.filter((o) => o.category !== id) : [...form.owned, ownedEntry(id)],
+      categories: form.categories.filter((c) => c !== id),
+    });
+
+  // Furniture the photo detector found, limited to what this room type offers.
+  const detectedCategories = (analysis?.status === "ready" && analysis.data.detected ? analysis.data.detected : [])
+    .map((d) => d.category)
+    .filter((c) => ROOM_BY_ID[form.roomType].allowed.includes(c));
+  const detectedNotOwned = detectedCategories.filter((c) => !isOwned(c));
+
+  const markDetectedAsOwned = () =>
+    set({
+      owned: [...form.owned, ...detectedNotOwned.map(ownedEntry)],
+      categories: form.categories.filter((c) => !detectedNotOwned.includes(c)),
     });
 
   const generate = async (overrides = {}) => {
@@ -163,6 +200,10 @@ export default function Setup() {
       budget: Math.round(Number(current.budget)),
       style: current.style,
       categories: current.categories,
+      quantities: Object.fromEntries(
+        Object.entries(current.quantities).filter(([c, q]) => current.categories.includes(c) && q > 1),
+      ),
+      owned: current.owned,
       catalog: current.catalog,
       photo: current.photo,
       analysis: analysis?.status === "ready" ? analysis.data : null,
@@ -285,7 +326,23 @@ export default function Setup() {
                   onUseRoomType={changeRoomType}
                   onUseStyle={(style) => set({ style })}
                   onToggleColours={(matchRoomColours) => set({ matchRoomColours })}
-                />
+                >
+                  {detectedCategories.length > 0 && (
+                    <div className="mt-4 border-t border-linen pt-4 text-sm">
+                      <p>
+                        Spotted in the photo:{" "}
+                        {detectedCategories.map((c) => CATEGORIES[c].label.toLowerCase()).join(", ")}.
+                      </p>
+                      {detectedNotOwned.length > 0 ? (
+                        <button type="button" className="btn btn-secondary btn-sm mt-2" onClick={markDetectedAsOwned}>
+                          Keep these and don&apos;t buy them
+                        </button>
+                      ) : (
+                        <p className="mt-1 text-sage-deep">Marked as already in the room.</p>
+                      )}
+                    </div>
+                  )}
+                </PhotoInsights>
               )}
             </Section>
 
@@ -450,9 +507,73 @@ export default function Setup() {
                     >
                       {selected && <Check className="h-3.5 w-3.5" aria-hidden />}
                       {CATEGORIES[id].label}
+                      {selected && (form.quantities[id] ?? 1) > 1 && (
+                        <span className="ml-0.5 text-ivory/80 tabular-nums">× {form.quantities[id]}</span>
+                      )}
                     </button>
                   );
                 })}
+              </div>
+
+              {form.categories.some((c) => (MAX_QUANTITY[c] ?? 1) > 1) && (
+                <div className="mt-6">
+                  <p className="label">How many</p>
+                  <div className="mt-2 flex flex-wrap gap-3">
+                    {form.categories.filter((c) => (MAX_QUANTITY[c] ?? 1) > 1).map((c) => {
+                      const quantity = form.quantities[c] ?? 1;
+                      return (
+                        <div key={c} className="inline-flex items-center gap-2 rounded-full border border-sand bg-paper py-1 pl-4 pr-1 text-[0.9rem]">
+                          <span>{CATEGORIES[c].label}</span>
+                          <button
+                            type="button"
+                            className="rounded-full p-1.5 hover:bg-linen disabled:opacity-30"
+                            onClick={() => setQuantity(c, quantity - 1)}
+                            disabled={quantity <= 1}
+                            aria-label={`One fewer ${CATEGORIES[c].label.toLowerCase()}`}
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="w-4 text-center font-medium tabular-nums">{quantity}</span>
+                          <button
+                            type="button"
+                            className="rounded-full p-1.5 hover:bg-linen disabled:opacity-30"
+                            onClick={() => setQuantity(c, quantity + 1)}
+                            disabled={quantity >= MAX_QUANTITY[c]}
+                            aria-label={`One more ${CATEGORIES[c].label.toLowerCase()}`}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-7">
+                <p className="label">Already in the room</p>
+                <p className="mt-1 text-sm text-ink/55">
+                  Tick what you&apos;re keeping. It costs nothing and still goes on the floor plan.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {room.allowed.map((id) => {
+                    const owned = isOwned(id);
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={owned}
+                        onClick={() => toggleOwned(id)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border border-dashed px-3.5 py-1.5 text-[0.85rem] transition-colors ${
+                          owned ? "border-sage-deep bg-sage-soft text-olive" : "border-sand text-ink/65 hover:border-sage-deep"
+                        }`}
+                      >
+                        {owned && <Check className="h-3.5 w-3.5" aria-hidden />}
+                        {CATEGORIES[id].label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </Section>
 
@@ -520,8 +641,12 @@ export default function Setup() {
                   <dd>{STYLE_BY_ID[form.style]?.label}</dd>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <dt className="text-ink/55">Items</dt>
-                  <dd>{form.categories.length}</dd>
+                  <dt className="text-ink/55">Items to buy</dt>
+                  <dd>{form.categories.reduce((n, c) => n + (form.quantities[c] ?? 1), 0)}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-ink/55">Keeping</dt>
+                  <dd>{form.owned.length}</dd>
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink/55">Products</dt>

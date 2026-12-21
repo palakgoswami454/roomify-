@@ -1,12 +1,13 @@
 """Request and response models (Pydantic handles validation and error messages)."""
 
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.config import (
     CATEGORIES,
     MAX_BUDGET_INR,
+    MAX_QUANTITY,
     MAX_ROOM_SIDE_CM,
     MIN_BUDGET_INR,
     MIN_ROOM_SIDE_CM,
@@ -41,6 +42,14 @@ class Product(BaseModel):
 class RecommendedProduct(Product):
     score: float = Field(description="0-1 match score used by the recommender")
     reason: str
+    quantity: int = 1
+
+
+class OwnedItem(BaseModel):
+    """Furniture the user already has. It costs nothing but takes floor space."""
+    category: str
+    width_cm: float = Field(gt=0, le=MAX_ROOM_SIDE_CM)
+    depth_cm: float = Field(gt=0, le=MAX_ROOM_SIDE_CM)
 
 
 class RoomRequest(BaseModel):
@@ -56,6 +65,8 @@ class RecommendRequest(RoomRequest):
     categories: List[str] = Field(min_length=1, max_length=len(CATEGORIES))
     room_palette: Optional[List[str]] = Field(
         default=None, max_length=8, description="Hex colours read from the room photo (#RRGGBB)")
+    quantities: Dict[str, int] = Field(default_factory=dict, description="e.g. {'nightstand': 2}")
+    owned: List[OwnedItem] = Field(default_factory=list, max_length=20)
 
     @field_validator("room_palette")
     @classmethod
@@ -86,7 +97,22 @@ class RecommendRequest(RoomRequest):
             label = ROOM_TYPES[self.room_type]["label"].lower()
             names = ", ".join(CATEGORIES[c]["label"].lower() for c in wrong)
             raise ValueError(f"These items are not offered for a {label}: {names}")
+        for category, count in self.quantities.items():
+            if category not in self.categories:
+                raise ValueError(f"A quantity was given for {category}, which isn't in the list of items")
+            limit = MAX_QUANTITY.get(category, 1)
+            if not 1 <= count <= limit:
+                noun = CATEGORIES[category]["label"].lower()
+                raise ValueError(f"Choose between 1 and {limit} of {noun}" if limit > 1
+                                 else f"Only one {noun} can be planned")
+        both = {o.category for o in self.owned} & set(self.categories)
+        if both:
+            names = ", ".join(CATEGORIES[c]["label"].lower() for c in both)
+            raise ValueError(f"Marked as both needed and already owned: {names}")
         return self
+
+    def quantity(self, category: str) -> int:
+        return self.quantities.get(category, 1)
 
 
 class AlternativesRequest(RoomRequest):
@@ -118,6 +144,18 @@ class CategorySpend(BaseModel):
     share: float
 
 
+class Plan(BaseModel):
+    id: str
+    label: str
+    description: str
+    items: List[RecommendedProduct]
+    total_cost: int
+    remaining_budget: int
+    utilization: float
+    category_breakdown: List[CategorySpend]
+    coherence: float = Field(description="0-1: how well colours and finishes go together")
+
+
 class RecommendResponse(BaseModel):
     feasible: bool
     message: str
@@ -132,6 +170,8 @@ class RecommendResponse(BaseModel):
     suggestions: List[Suggestion]
     palette: List[str]
     algorithm: str
+    plans: List[Plan] = Field(default_factory=list)
+    selected_plan: Optional[str] = None
 
 
 # Keep the style list in one place for the /meta endpoint.
