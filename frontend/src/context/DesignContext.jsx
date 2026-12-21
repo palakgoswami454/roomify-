@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { STYLE_BY_ID } from "../lib/constants";
 import { loadDraft, saveDesign, saveDraft } from "../lib/storage";
 import { completeLayout, expandPieces, pruneLayout, renameLayout } from "../lib/layout";
+import { autoArrange } from "../lib/arrange";
+import { clampOpening, newOpening } from "../lib/openings";
 
 // The design currently being worked on: room setup, chosen furniture and floor plan.
 const DesignContext = createContext(null);
@@ -33,6 +35,7 @@ const EMPTY_DESIGN = {
   palette: [],
   warnings: [],
   layout: {},
+  openings: [], // doors and windows on the walls
   render: null, // last AI render { image, prompt, seed, cleared, createdAt }
   generatedAt: null,
 };
@@ -42,6 +45,12 @@ function layoutFor(items, setup, layout) {
   const pieces = expandPieces(items, setup.owned);
   const room = { lengthCm: setup.lengthCm, widthCm: setup.widthCm };
   return completeLayout(pieces, pruneLayout(layout, pieces), room);
+}
+
+/** A designer-style starting layout for every piece. */
+function arrangedLayout(items, setup, openings = []) {
+  const room = { lengthCm: setup.lengthCm, widthCm: setup.widthCm };
+  return autoArrange(expandPieces(items, setup.owned), room, openings);
 }
 
 /** Reuse placements by category when switching plans, so the room doesn't reshuffle. */
@@ -91,7 +100,12 @@ export function DesignProvider({ children }) {
       selectedPlan: response.selected_plan ?? null,
       palette: response.palette?.length ? response.palette : STYLE_BY_ID[setup.style]?.palette ?? [],
       warnings: response.warnings ?? [],
-      layout: layoutFor(response.items, setup, {}),
+      // Doors and windows stay if the room size didn't change.
+      openings: d.setup.lengthCm === setup.lengthCm && d.setup.widthCm === setup.widthCm ? d.openings ?? [] : [],
+      layout: arrangedLayout(
+        response.items, setup,
+        d.setup.lengthCm === setup.lengthCm && d.setup.widthCm === setup.widthCm ? d.openings ?? [] : [],
+      ),
       generatedAt: new Date().toISOString(),
     }));
   }, []);
@@ -152,7 +166,22 @@ export function DesignProvider({ children }) {
   }, []);
 
   const resetLayout = useCallback(() => {
-    setDesign((d) => ({ ...d, layout: layoutFor(d.items, d.setup, {}) }));
+    setDesign((d) => ({ ...d, layout: arrangedLayout(d.items, d.setup, d.openings ?? []) }));
+  }, []);
+
+  const addOpening = useCallback((type, wall) => {
+    setDesign((d) => ({ ...d, openings: [...(d.openings ?? []), newOpening(type, wall, d.setup.lengthCm ? { lengthCm: d.setup.lengthCm, widthCm: d.setup.widthCm } : room, d.openings ?? [])] }));
+  }, [room]);
+
+  const updateOpening = useCallback((id, changes) => {
+    setDesign((d) => {
+      const roomSize = { lengthCm: d.setup.lengthCm, widthCm: d.setup.widthCm };
+      return { ...d, openings: (d.openings ?? []).map((o) => (o.id === id ? clampOpening({ ...o, ...changes }, roomSize) : o)) };
+    });
+  }, []);
+
+  const removeOpening = useCallback((id) => {
+    setDesign((d) => ({ ...d, openings: (d.openings ?? []).filter((o) => o.id !== id) }));
   }, []);
 
   /** Save to localStorage; returns the stored design. Throws a readable error if storage is full. */
@@ -185,13 +214,16 @@ export function DesignProvider({ children }) {
       addItem,
       setLayout,
       resetLayout,
+      addOpening,
+      updateOpening,
+      removeOpening,
       setRender,
       save,
       openDesign,
       startOver,
     }),
     [design, room, pieces, updateSetup, applyPlan, selectPlan, replaceItem, setQuantity, removeItem, addItem,
-      setLayout, resetLayout, setRender, save, openDesign, startOver],
+      setLayout, resetLayout, addOpening, updateOpening, removeOpening, setRender, save, openDesign, startOver],
   );
 
   return <DesignContext.Provider value={value}>{children}</DesignContext.Provider>;

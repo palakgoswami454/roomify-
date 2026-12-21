@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { CATEGORIES } from "../../lib/constants";
 import { clampToRoom, footprint } from "../../lib/layout";
+import { openingSegment, snapToWall } from "../../lib/openings";
 import { formatMeters } from "../../lib/format";
 
 const ROUND = (value) => Math.round(value);
@@ -67,10 +68,70 @@ function PieceDetail({ category, w, d, stroke }) {
  * Scaled SVG plan. One SVG unit is one centimetre; the viewBox handles scaling.
  * Pieces are dragged with the pointer and kept inside the room.
  */
+const INWARD = { top: [0, 1], bottom: [0, -1], left: [1, 0], right: [-1, 0] };
+const WARN = "#B7791F";
+
+/** A door (gap, leaf and swing arc) or a window (glazing in the wall). */
+function Opening({ opening, room, wall, selected, stroke, onPointerDown, onKeyDown, onFocus }) {
+  const [[ax, ay], [bx, by]] = openingSegment(opening, room);
+  const colour = selected ? "#A8844A" : stroke;
+  const [nx, ny] = INWARD[opening.wall];
+  const horizontal = opening.wall === "top" || opening.wall === "bottom";
+  let shape;
+  if (opening.type === "door") {
+    const [hx, hy, ox, oy] = opening.hinge === "end" ? [bx, by, ax, ay] : [ax, ay, bx, by];
+    const r = opening.width;
+    const lx = hx + nx * r;
+    const ly = hy + ny * r;
+    const cross = (lx - hx) * (oy - hy) - (ly - hy) * (ox - hx);
+    shape = (
+      <>
+        <line x1={hx} y1={hy} x2={lx} y2={ly} stroke={colour} strokeWidth={Math.max(2, wall * 0.35)} strokeLinecap="round" />
+        <path d={`M ${lx} ${ly} A ${r} ${r} 0 0 ${cross > 0 ? 1 : 0} ${ox} ${oy}`} fill="none" stroke={colour} strokeWidth={Math.max(1, wall * 0.18)} strokeDasharray="6 5" />
+      </>
+    );
+  } else {
+    const t = wall * 0.9;
+    shape = (
+      <rect
+        x={Math.min(ax, bx) - (horizontal ? 0 : t / 2)}
+        y={Math.min(ay, by) - (horizontal ? t / 2 : 0)}
+        width={horizontal ? Math.abs(bx - ax) : t}
+        height={horizontal ? t : Math.abs(by - ay)}
+        fill="#DCE6EA"
+        stroke={colour}
+        strokeWidth={Math.max(1.5, wall * 0.25)}
+      />
+    );
+  }
+  const label = `${opening.type === "door" ? "Door" : "Window"} on the ${opening.wall} wall, ${Math.round(opening.width)} cm wide. Drag along the walls or use arrow keys.`;
+  return (
+    <g
+      tabIndex={0}
+      role="button"
+      aria-label={label}
+      aria-pressed={selected}
+      onPointerDown={onPointerDown}
+      onKeyDown={onKeyDown}
+      onFocus={onFocus}
+      className="cursor-grab outline-none"
+    >
+      {/* Cut the wall where the opening is */}
+      <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#FDFBF7" strokeWidth={wall + 2} />
+      {shape}
+      {/* Wider invisible hit area for easier dragging */}
+      <line x1={ax} y1={ay} x2={bx} y2={by} stroke="transparent" strokeWidth={wall * 4} />
+    </g>
+  );
+}
+
 export default function FloorPlanCanvas({
   items, layout, room, palette, selectedId, overlapIds, showGrid, snap, onSelect, onMove, onRotate,
+  openings = [], selectedOpeningId = null, onSelectOpening = () => {}, onMoveOpening = () => {},
+  warningIds = new Set(), svgRef: externalRef,
 }) {
-  const svgRef = useRef(null);
+  const localRef = useRef(null);
+  const svgRef = externalRef ?? localRef;
   const drag = useRef(null);
 
   const longest = Math.max(room.lengthCm, room.widthCm);
@@ -99,8 +160,34 @@ export default function FloorPlanCanvas({
     svgRef.current.setPointerCapture(event.pointerId);
   };
 
+  const startOpeningDrag = (event, opening) => {
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.focus({ preventScroll: true });
+    onSelectOpening(opening.id);
+    drag.current = { openingId: opening.id, pointerId: event.pointerId };
+    svgRef.current.setPointerCapture(event.pointerId);
+  };
+
+  const openingKey = (event, opening) => {
+    const step = event.shiftKey ? 25 : 5;
+    const delta = { ArrowLeft: -step, ArrowUp: -step, ArrowRight: step, ArrowDown: step }[event.key];
+    if (delta) {
+      event.preventDefault();
+      onMoveOpening(opening.id, { offset: opening.offset + delta });
+    } else if (event.key === "Escape") {
+      onSelectOpening(null);
+    }
+  };
+
   const moveDrag = (event) => {
     if (!drag.current) return;
+    if (drag.current.openingId) {
+      const p = toRoomCoords(event);
+      const { wall: side, offset } = snapToWall(p.x, p.y, room);
+      onMoveOpening(drag.current.openingId, { wall: side, offset: snap ? Math.round(offset / 5) * 5 : offset });
+      return;
+    }
     const item = items.find((i) => i.id === drag.current.id);
     if (!item) return;
     const p = toRoomCoords(event);
@@ -149,7 +236,12 @@ export default function FloorPlanCanvas({
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
-      onPointerDown={(event) => event.target === event.currentTarget && onSelect(null)}
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onSelect(null);
+          onSelectOpening(null);
+        }
+      }}
       role="application"
       aria-label={`Floor plan, ${formatMeters(room.lengthCm)} by ${formatMeters(room.widthCm)}`}
     >
@@ -160,7 +252,7 @@ export default function FloorPlanCanvas({
       </defs>
 
       {/* Floor and walls */}
-      <rect x={0} y={0} width={room.lengthCm} height={room.widthCm} fill="#FDFBF7" onPointerDown={() => onSelect(null)} />
+      <rect x={0} y={0} width={room.lengthCm} height={room.widthCm} fill="#FDFBF7" onPointerDown={() => { onSelect(null); onSelectOpening(null); }} />
       {showGrid && (
         <rect x={0} y={0} width={room.lengthCm} height={room.widthCm} fill="url(#plan-grid)" pointerEvents="none" />
       )}
@@ -196,6 +288,21 @@ export default function FloorPlanCanvas({
         </g>
       </g>
 
+      {/* Doors and windows */}
+      {openings.map((opening) => (
+        <Opening
+          key={opening.id}
+          opening={opening}
+          room={room}
+          wall={wall}
+          stroke="#3D4531"
+          selected={opening.id === selectedOpeningId}
+          onPointerDown={(event) => startOpeningDrag(event, opening)}
+          onKeyDown={(event) => openingKey(event, opening)}
+          onFocus={() => onSelectOpening(opening.id)}
+        />
+      ))}
+
       {/* Furniture */}
       {ordered.map((item) => {
         const placement = layout[item.id];
@@ -203,6 +310,7 @@ export default function FloorPlanCanvas({
         const isRug = CATEGORIES[item.category]?.underlay;
         const selected = selectedId === item.id;
         const overlapping = overlapIds.has(item.id);
+        const warned = !overlapping && warningIds.has(item.id);
         const { w: fw, h: fh } = footprint(item, placement.rotation);
         const round = item.shape === "round" || ["floor_lamp", "planter"].includes(item.category);
         const label = CATEGORIES[item.category]?.label ?? item.category;
@@ -228,8 +336,8 @@ export default function FloorPlanCanvas({
                   ry={item.depth_cm / 2}
                   fill={overlapping ? "#F4E2DA" : item.owned ? "#E4E1DA" : fill}
                   fillOpacity={overlapping ? 1 : 0.55}
-                  stroke={overlapping ? "#A3472F" : selected ? "#A8844A" : stroke}
-                  strokeWidth={selected || overlapping ? 3 : 1.5}
+                  stroke={overlapping ? "#A3472F" : warned ? WARN : selected ? "#A8844A" : stroke}
+                  strokeWidth={selected || overlapping || warned ? 3 : 1.5}
                 />
               ) : (
                 <rect
@@ -240,8 +348,8 @@ export default function FloorPlanCanvas({
                   rx={isRug ? 2 : Math.min(8, Math.min(item.width_cm, item.depth_cm) * 0.08)}
                   fill={overlapping ? "#F4E2DA" : item.owned ? "#E4E1DA" : isRug ? palette[0] ?? "#EDE4D3" : fill}
                   fillOpacity={isRug ? 0.9 : overlapping ? 1 : 0.55}
-                  stroke={overlapping ? "#A3472F" : selected ? "#A8844A" : stroke}
-                  strokeWidth={selected || overlapping ? 3 : 1.5}
+                  stroke={overlapping ? "#A3472F" : warned ? WARN : selected ? "#A8844A" : stroke}
+                  strokeWidth={selected || overlapping || warned ? 3 : 1.5}
                   strokeDasharray={selected ? "8 5" : item.owned ? "3 4" : undefined}
                 />
               )}

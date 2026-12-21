@@ -163,7 +163,27 @@ function Piece({ piece }) {
   }
 }
 
-function Room({ room, pieces, layout, wallColour }) {
+/** Doors and windows on the two full-height walls (top and left in the plan). */
+function Openings({ openings, room }) {
+  const W = m(room.widthCm);
+  return openings
+    .filter((o) => o.wall === "top" || o.wall === "left")
+    .map((o) => {
+      const door = o.type === "door";
+      const h = door ? 2.1 : 1.2;
+      const y = door ? h / 2 : 0.9 + h / 2;
+      const span = m(o.width);
+      const along = m(o.offset);
+      const colour = door ? "#A88A68" : "#CFE0EA";
+      return o.wall === "top" ? (
+        <Box key={o.id} size={[span, h, 0.03]} position={[along, y, 0.016]} color={colour} opacity={door ? 1 : 0.85} />
+      ) : (
+        <Box key={o.id} size={[0.03, h, span]} position={[0.016, y, Math.min(along, W)]} color={colour} opacity={door ? 1 : 0.85} />
+      );
+    });
+}
+
+function Room({ room, pieces, layout, wallColour, openings }) {
   const L = m(room.lengthCm);
   const W = m(room.widthCm);
   return (
@@ -178,6 +198,7 @@ function Room({ room, pieces, layout, wallColour }) {
       <Box size={[WALL, WALL_HEIGHT, W]} position={[-WALL / 2, WALL_HEIGHT / 2, W / 2]} color={wallColour} />
       <Box size={[L + WALL * 2, 0.12, WALL]} position={[L / 2, 0.06, W + WALL / 2]} color={wallColour} />
       <Box size={[WALL, 0.12, W]} position={[L + WALL / 2, 0.06, W / 2]} color={wallColour} />
+      <Openings openings={openings} room={room} />
 
       {pieces.map((piece) => {
         const p = layout[piece.id];
@@ -214,7 +235,7 @@ class WebGLBoundary extends Component {
   }
 }
 
-export default function Room3D({ room, pieces, layout, palette }) {
+export default function Room3D({ room, pieces, layout, palette, openings = [] }) {
   const longest = Math.max(room.lengthCm, room.widthCm) / 100;
   const camera = useMemo(() => ({ position: [longest * 0.55, longest * 1.45, longest * 1.15], fov: 45 }), [longest]);
   const wallColour = palette?.[0] ?? "#EFE9DE";
@@ -235,7 +256,7 @@ export default function Room3D({ room, pieces, layout, palette }) {
             shadow-camera-top={longest}
             shadow-camera-bottom={-longest}
           />
-          <Room room={room} pieces={pieces} layout={layout} wallColour={wallColour} />
+          <Room room={room} pieces={pieces} layout={layout} wallColour={wallColour} openings={openings} />
           <ContactShadows position={[0, 0.002, 0]} scale={longest * 2} opacity={0.35} blur={2.2} far={2} />
           <OrbitControls
             makeDefault
