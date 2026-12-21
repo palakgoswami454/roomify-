@@ -204,7 +204,7 @@ export default function FloorPlanCanvas({
         const selected = selectedId === item.id;
         const overlapping = overlapIds.has(item.id);
         const { w: fw, h: fh } = footprint(item, placement.rotation);
-        const round = ["floor_lamp", "planter"].includes(item.category);
+        const round = item.shape === "round" || ["floor_lamp", "planter"].includes(item.category);
         const label = CATEGORIES[item.category]?.label ?? item.category;
         // Shrink the label to fit narrow pieces, within readable limits.
         const labelSize = Math.max(7, Math.min(fontSize, Math.min(fw, fh) * 0.22, (fw * 0.9) / (label.length * 0.52)));

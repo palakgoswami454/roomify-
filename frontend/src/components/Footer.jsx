@@ -17,8 +17,8 @@ export default function Footer() {
           <Link to="/saved" className="text-ink/75 hover:text-ink">Saved designs</Link>
         </div>
         <p className="text-sm leading-relaxed text-ink/60">
-          Every product in roomify is a sample with an illustrative stock photo. Prices and sizes are
-          realistic estimates, and nothing shown here is for sale.
+          Real products link to the store that sells them. Prices were recorded on the date shown and can
+          change, so check the store before buying. Sample products are invented and not for sale.
         </p>
       </div>
     </footer>

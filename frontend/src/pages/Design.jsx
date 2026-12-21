@@ -94,7 +94,7 @@ export default function Design() {
               ) : (
                 <Link
                   to="/setup"
-                  className="flex aspect-[4/3] h-full flex-col items-center justify-center gap-2 bg-linen/70 text-sage-deep hover:bg-linen"
+                  className="flex aspect-[4/3] h-full w-full flex-col items-center justify-center gap-2 bg-linen/70 text-sage-deep hover:bg-linen"
                 >
                   <FurnitureGlyph category="room" className="w-24" />
                   <span className="text-sm">Add a photo of your room</span>
@@ -135,8 +135,8 @@ export default function Design() {
           <div>
             <h2 className="text-[clamp(2rem,3.6vw,2.8rem)] text-olive">Recommended pieces</h2>
             <p className="mt-2 max-w-xl text-sm text-ink/60">
-              Sample products with illustrative photos. Replace or remove any piece and the budget updates
-              straight away.
+              Replace or remove any piece and the budget updates straight away. Real products link to their
+              store page; prices can change, so check before buying.
             </p>
           </div>
           <button

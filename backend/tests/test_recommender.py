@@ -18,7 +18,23 @@ LIVING_ROOM = {
 
 
 def test_dataset_has_at_least_100_products():
-    assert client.get("/api/health").json()["products"] >= 100
+    health = client.get("/api/health").json()
+    assert health["sample_products"] >= 100
+    assert health["real_products"] >= 100
+
+
+def test_default_plan_uses_real_products_with_store_links():
+    data = client.post("/api/recommend", json=LIVING_ROOM).json()
+    assert data["feasible"] is True
+    for item in data["items"]:
+        assert item["is_sample"] is False
+        assert item["product_url"].startswith("https://")
+        assert item["price_checked"]
+
+
+def test_sample_mode_uses_only_samples():
+    data = client.post("/api/recommend", json={**LIVING_ROOM, "catalog": "sample"}).json()
+    assert data["items"] and all(item["is_sample"] for item in data["items"])
 
 
 def test_plan_stays_within_budget_and_covers_each_category():

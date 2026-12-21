@@ -50,7 +50,7 @@ export default function Landing() {
           </h1>
           <p className="mt-7 max-w-[34rem] text-[1.08rem] leading-relaxed text-ink/70">
             Tell roomify your room&apos;s size, your budget in rupees and the look you love. You get a furnished
-            plan with sample prices, a spend breakdown and a floor plan you can rearrange.
+            plan of real products with store prices, a spend breakdown and a floor plan you can rearrange.
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-3">
             <Link to="/setup" className="btn btn-primary px-7 py-3.5 text-base">

@@ -16,6 +16,7 @@ from app.core.config import (
 
 RoomType = Literal["bedroom", "living_room", "study_room"]
 Style = Literal["minimalist", "japandi", "bohemian", "modern", "luxury", "cozy"]
+CatalogMode = Literal["real", "sample", "both"]
 
 
 class Product(BaseModel):
@@ -25,14 +26,16 @@ class Product(BaseModel):
     price: int
     width_cm: float
     depth_cm: float
-    height_cm: float
+    height_cm: Optional[float] = None
+    shape: Literal["rect", "round"] = "rect"
     colour: str
     material: str
     style: str
-    image_url: str
+    image_url: Optional[str] = None
     product_url: Optional[str] = None
     is_sample: bool = True
     source: str = "Roomify sample catalogue"
+    price_checked: Optional[str] = Field(default=None, description="YYYY-MM when a real price was recorded")
 
 
 class RecommendedProduct(Product):
@@ -45,6 +48,7 @@ class RoomRequest(BaseModel):
     length_cm: float = Field(ge=MIN_ROOM_SIDE_CM, le=MAX_ROOM_SIDE_CM)
     width_cm: float = Field(ge=MIN_ROOM_SIDE_CM, le=MAX_ROOM_SIDE_CM)
     style: Style
+    catalog: CatalogMode = "real"
 
 
 class RecommendRequest(RoomRequest):

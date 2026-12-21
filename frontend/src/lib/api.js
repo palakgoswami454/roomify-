@@ -64,6 +64,7 @@ export const getRecommendations = (setup) =>
       budget: setup.budget,
       style: setup.style,
       categories: setup.categories,
+      catalog: setup.catalog ?? "real",
     },
   });
 
@@ -76,6 +77,7 @@ export const getAlternatives = (setup, category, excludeIds = []) =>
       length_cm: setup.lengthCm,
       width_cm: setup.widthCm,
       style: setup.style,
+      catalog: setup.catalog ?? "real",
       category,
       exclude_ids: excludeIds,
       limit: 12,

@@ -60,11 +60,20 @@ class RuleBasedRecommender(BaseRecommender):
     # ------------------------------------------------------------------ #
     # Candidates
     # ------------------------------------------------------------------ #
-    def _candidates(self, category: str, style: str, length_cm: float, width_cm: float) -> List[Product]:
+    def _matching(self, category: str, style: str, length_cm: float, width_cm: float,
+                  source: str) -> List[Product]:
         return [
-            p for p in self.catalog.filter(category=category)
+            p for p in self.catalog.filter(category=category, source=source)
             if style_score(p.style, style) >= MIN_STYLE_AFFINITY and fits_room(p, length_cm, width_cm)
         ]
+
+    def _candidates(self, category: str, style: str, length_cm: float, width_cm: float,
+                    catalog: str = "real") -> List[Product]:
+        """Products for one item type. In "real" mode, samples fill in only when no real product fits."""
+        if catalog == "real":
+            real = self._matching(category, style, length_cm, width_cm, "real")
+            return real or self._matching(category, style, length_cm, width_cm, "sample")
+        return self._matching(category, style, length_cm, width_cm, catalog)
 
     # ------------------------------------------------------------------ #
     # Main entry point
@@ -72,7 +81,7 @@ class RuleBasedRecommender(BaseRecommender):
     def recommend(self, request: RecommendRequest) -> RecommendResponse:
         palette = STYLES[request.style]["palette"]
         candidates = {
-            c: self._candidates(c, request.style, request.length_cm, request.width_cm)
+            c: self._candidates(c, request.style, request.length_cm, request.width_cm, request.catalog)
             for c in request.categories
         }
         unavailable = [c for c, items in candidates.items() if not items]
@@ -82,9 +91,17 @@ class RuleBasedRecommender(BaseRecommender):
         if unavailable:
             names = ", ".join(lower_label(c) for c in unavailable)
             warnings.append(
-                f"No sample {names} fits a {request.length_cm / 100:.1f} m × {request.width_cm / 100:.1f} m room "
+                f"No {names} fits a {request.length_cm / 100:.1f} m × {request.width_cm / 100:.1f} m room "
                 "in this style, so it was left out."
             )
+        if request.catalog == "real":
+            stand_ins = [c for c, items in candidates.items() if items and all(p.is_sample for p in items)]
+            if stand_ins:
+                names = ", ".join(lower_label(c) for c in stand_ins)
+                warnings.append(
+                    f"No real {names} suits this room and style yet, so a sample product stands in. "
+                    "Sample products can't be bought."
+                )
 
         if not plannable:
             return self._empty_response(
@@ -155,7 +172,8 @@ class RuleBasedRecommender(BaseRecommender):
     # ------------------------------------------------------------------ #
     def alternatives(self, request: AlternativesRequest) -> List[Product]:
         items = [
-            p for p in self._candidates(request.category, request.style, request.length_cm, request.width_cm)
+            p for p in self._candidates(request.category, request.style, request.length_cm, request.width_cm,
+                                        request.catalog)
             if p.id not in request.exclude_ids
         ]
         items.sort(key=lambda p: (-style_score(p.style, request.style), p.price))
@@ -207,7 +225,8 @@ class RuleBasedRecommender(BaseRecommender):
                 continue
             other_min: Optional[int] = 0
             for c in plannable:
-                prices = [p.price for p in self._candidates(c, other, request.length_cm, request.width_cm)]
+                prices = [p.price for p in self._candidates(c, other, request.length_cm, request.width_cm,
+                                                           request.catalog)]
                 if not prices:
                     other_min = None
                     break

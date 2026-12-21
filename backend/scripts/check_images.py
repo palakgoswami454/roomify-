@@ -1,11 +1,12 @@
 """
-Check that every product image URL in data/furniture.json still loads.
+Check that every product image URL in the sample and real catalogues still loads.
 
 Run from the backend folder (needs internet):
     python scripts/check_images.py
 
 Broken photos never break the app (the frontend shows a drawn placeholder),
-but this tells you which URLs to replace in scripts/generate_dataset.py.
+but this tells you which URLs to replace (data/real/*.csv for real products,
+scripts/generate_dataset.py for samples).
 """
 
 import json
@@ -13,12 +14,13 @@ import sys
 import urllib.request
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[1] / "data" / "furniture.json"
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+FILES = [DATA_DIR / "furniture.json", DATA_DIR / "furniture_real.json"]
 
 
 def main() -> int:
-    products = json.loads(DATA.read_text(encoding="utf-8"))
-    urls = sorted({p["image_url"] for p in products})
+    products = [p for path in FILES if path.exists() for p in json.loads(path.read_text(encoding="utf-8"))]
+    urls = sorted({p["image_url"] for p in products if p.get("image_url")})
     broken = []
     for url in urls:
         try:

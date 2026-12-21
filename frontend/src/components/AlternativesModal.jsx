@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import Modal from "./Modal";
 import SmartImage from "./SmartImage";
+import SampleBadge from "./SampleBadge";
 import { getAlternatives } from "../lib/api";
 import { CATEGORIES, STYLE_BY_ID } from "../lib/constants";
 import { formatDelta, formatDims, formatINR } from "../lib/format";
@@ -105,14 +106,17 @@ export default function AlternativesModal({ open, onClose, mode, item, addableCa
                   onClick={() => onPick(option)}
                   className="group flex h-full w-full flex-col overflow-hidden rounded-[18px] border border-linen bg-paper text-left transition-colors enabled:hover:border-olive disabled:opacity-55"
                 >
-                  <SmartImage src={option.image_url} alt={option.name} category={option.category} className="aspect-[3/2]" />
+                  <div className="relative">
+                    <SmartImage src={option.image_url} alt={option.name} category={option.category} className="aspect-[3/2]" />
+                    <SampleBadge item={option} className="absolute left-2.5 top-2.5" />
+                  </div>
                   <div className="flex flex-1 flex-col p-4">
                     <div className="flex items-start justify-between gap-2">
                       <span className="font-display text-xl leading-tight">{option.name}</span>
                       <span className="shrink-0 pt-0.5 text-sm font-medium tabular-nums">{formatINR(option.price)}</span>
                     </div>
                     <span className="mt-1 text-[0.8rem] text-ink/55">
-                      {STYLE_BY_ID[option.style]?.label}, {option.material.toLowerCase()}, {formatDims(option)}
+                      {STYLE_BY_ID[option.style]?.label}. {option.material}. {formatDims(option)}
                     </span>
                     <span className={`mt-3 text-[0.82rem] font-medium ${disabled ? "text-alert" : "text-sage-deep"}`}>
                       {disabled

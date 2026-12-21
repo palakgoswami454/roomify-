@@ -14,9 +14,21 @@ export const formatDelta = (value) =>
 /** 450 → "4.5 m" */
 export const formatMeters = (cm) => `${(cm / 100).toFixed(cm % 100 === 0 ? 0 : 1)} m`;
 
-/** W × D × H in cm */
-export const formatDims = (item) =>
-  `${Math.round(item.width_cm)} × ${Math.round(item.depth_cm)} × ${Math.round(item.height_cm)} cm`;
+/** W × D × H in cm (Ø for round pieces; height left out when the store doesn't list it) */
+export function formatDims(item) {
+  const w = Math.round(item.width_cm);
+  const d = Math.round(item.depth_cm);
+  const h = item.height_cm ? Math.round(item.height_cm) : null;
+  const base = item.shape === "round" && w === d ? `Ø ${w}` : `${w} × ${d}`;
+  return h ? `${base} × ${h} cm` : `${base} cm`;
+}
+
+/** "2026-12" → "Dec 2026" */
+export function formatMonth(value) {
+  if (!value) return "";
+  const [year, month] = value.split("-").map(Number);
+  return new Date(year, month - 1, 1).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+}
 
 export const formatDate = (iso) =>
   new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });

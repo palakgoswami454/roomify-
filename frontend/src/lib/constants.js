@@ -123,3 +123,9 @@ export const LIMITS = {
 };
 
 export const BUDGET_PRESETS = [50000, 100000, 250000, 500000];
+
+export const CATALOG_OPTIONS = [
+  { id: "real", label: "Real products", hint: "Buyable pieces from IKEA India with store links. Samples fill in only where no real piece fits." },
+  { id: "both", label: "Real and samples", hint: "More choice, but sample pieces can't be bought." },
+  { id: "sample", label: "Samples only", hint: "The demo catalogue with invented products." },
+];

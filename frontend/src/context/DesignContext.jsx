@@ -14,6 +14,7 @@ export const EMPTY_SETUP = {
   budget: 150000,
   style: "japandi",
   categories: ["sofa", "coffee_table", "tv_unit", "rug", "floor_lamp"],
+  catalog: "real",
   photo: null,
 };
 

@@ -8,7 +8,7 @@ import { useDesign } from "../context/DesignContext";
 import { useToast } from "../context/ToastContext";
 import { getRecommendations } from "../lib/api";
 import { prepareRoomPhoto } from "../lib/image";
-import { BUDGET_PRESETS, CATEGORIES, LIMITS, ROOM_BY_ID, ROOM_TYPES, STYLE_BY_ID, STYLES } from "../lib/constants";
+import { BUDGET_PRESETS, CATALOG_OPTIONS, CATEGORIES, LIMITS, ROOM_BY_ID, ROOM_TYPES, STYLE_BY_ID, STYLES } from "../lib/constants";
 import { CM_PER_FOOT, formatINR } from "../lib/format";
 
 const toUnit = (cm, unit) => {
@@ -72,6 +72,7 @@ export default function Setup() {
     budget: String(initial.budget),
     categories: initial.categories,
     style: initial.style,
+    catalog: initial.catalog ?? "real",
   });
   const [submitted, setSubmitted] = useState(false);
   const [photoError, setPhotoError] = useState("");
@@ -131,6 +132,7 @@ export default function Setup() {
       budget: Math.round(Number(current.budget)),
       style: current.style,
       categories: current.categories,
+      catalog: current.catalog,
       photo: current.photo,
     };
 
@@ -347,6 +349,38 @@ export default function Setup() {
                   </button>
                 ))}
               </div>
+
+              <fieldset className="mt-7 max-w-xl">
+                <legend className="label">Products to use</legend>
+                <div className="mt-2 grid gap-2" role="radiogroup" aria-label="Products to use">
+                  {CATALOG_OPTIONS.map((option) => {
+                    const selected = form.catalog === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => set({ catalog: option.id })}
+                        className={`flex items-start gap-3 rounded-2xl border px-4 py-3 text-left transition-colors ${
+                          selected ? "border-olive bg-sage-soft/60" : "border-sand bg-paper hover:border-olive"
+                        }`}
+                      >
+                        <span
+                          className={`mt-1 h-3.5 w-3.5 shrink-0 rounded-full border ${
+                            selected ? "border-olive bg-olive shadow-[inset_0_0_0_2px_var(--color-paper)]" : "border-stone"
+                          }`}
+                          aria-hidden
+                        />
+                        <span>
+                          <span className="block text-[0.95rem] font-medium">{option.label}</span>
+                          <span className="block text-[0.82rem] leading-snug text-ink/60">{option.hint}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
             </Section>
 
             <Section
@@ -442,6 +476,10 @@ export default function Setup() {
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink/55">Items</dt>
                   <dd>{form.categories.length}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-ink/55">Products</dt>
+                  <dd>{CATALOG_OPTIONS.find((o) => o.id === form.catalog)?.label}</dd>
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-ink/55">Photo</dt>

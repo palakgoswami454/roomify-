@@ -14,7 +14,8 @@ router = APIRouter(prefix="/api")
 
 @router.get("/health")
 def health(catalog: FurnitureCatalog = Depends(get_catalog)):
-    return {"status": "ok", "products": len(catalog)}
+    return {"status": "ok", "products": len(catalog),
+            "real_products": catalog.count("real"), "sample_products": catalog.count("sample")}
 
 
 @router.get("/meta")
@@ -32,13 +33,14 @@ def list_products(
     category: Optional[str] = Query(default=None),
     style: Optional[str] = Query(default=None),
     max_price: Optional[int] = Query(default=None, ge=0),
+    source: str = Query(default="both", pattern="^(real|sample|both)$"),
     catalog: FurnitureCatalog = Depends(get_catalog),
 ):
     if category and category not in CATEGORIES:
         raise HTTPException(status_code=400, detail=f"Unknown category '{category}'.")
     if style and style not in STYLES:
         raise HTTPException(status_code=400, detail=f"Unknown style '{style}'.")
-    return catalog.filter(category=category, style=style, max_price=max_price)
+    return catalog.filter(category=category, style=style, max_price=max_price, source=source)
 
 
 @router.get("/products/{product_id}", response_model=Product)
