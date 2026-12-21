@@ -85,6 +85,19 @@ roomify/
 
 ---
 
+## Deploy (free, on Render)
+
+`render.yaml` deploys the API and the website together.
+
+1. Sign in at [render.com](https://render.com) with GitHub.
+2. **New > Blueprint**, pick this repo, then **Apply**. Render creates `roomify-api` (Python) and `roomify-web` (static site).
+3. When both are live, open `roomify-web`'s address (`https://roomify-web.onrender.com` or similar).
+4. If the API's address on Render isn't exactly `https://roomify-api.onrender.com`, open `roomify-web` > **Environment**, set `VITE_API_URL` to `<API address>/api`, and redeploy it.
+
+Every push to `main` redeploys both. On the free plan the API sleeps after 15 minutes idle and takes up to a minute to wake; the site pings it on load so it's usually ready by the time you generate a plan. The optional photo models (CLIP, OWL-ViT) are off on the free plan (512 MB memory); colour reading, plans, 3D and the AI picture via Colab all work.
+
+---
+
 ## Run in your browser with GitHub Codespaces (no installs)
 
 The repo includes a `.devcontainer` setup, so GitHub can run the whole app for you.

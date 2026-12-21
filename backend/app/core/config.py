@@ -6,6 +6,7 @@ categories lives here, so it can later move into a database without touching
 the recommendation logic.
 """
 
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -29,7 +30,12 @@ CORS_ORIGINS = [
     "http://127.0.0.1:5173",
     "http://localhost:4173",
     "http://127.0.0.1:4173",
-]
+] + [o.strip() for o in os.environ.get("ROOMIFY_CORS_ORIGINS", "").split(",") if o.strip()]
+
+# Deployed frontends on Render, Vercel or Netlify may call the API directly.
+CORS_ORIGIN_REGEX = os.environ.get(
+    "ROOMIFY_CORS_REGEX", r"https://[a-z0-9-]+\.(onrender\.com|vercel\.app|netlify\.app)"
+)
 
 # --------------------------------------------------------------------------- #
 # Validation limits

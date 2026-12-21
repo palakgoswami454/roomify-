@@ -3,7 +3,12 @@
 // For a deployed backend, set VITE_API_URL, e.g. https://roomify-api.example.com/api
 
 const API_BASE = import.meta.env.VITE_API_URL || "/api";
-const TIMEOUT_MS = 15000;
+// A deployed free backend sleeps when idle and takes up to a minute to wake.
+const DEPLOYED = Boolean(import.meta.env.VITE_API_URL);
+const TIMEOUT_MS = DEPLOYED ? 75000 : 15000;
+const UNREACHABLE = DEPLOYED
+  ? "Can't reach the Roomify server. It may be waking up after being idle; try again in a few seconds."
+  : "Can't reach the Roomify server. Start the backend (uvicorn app.main:app --port 8000) and try again.";
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -27,7 +32,7 @@ async function request(path, { method = "GET", body, timeout = TIMEOUT_MS } = {}
     throw new ApiError(
       error.name === "AbortError"
         ? "The Roomify server took too long to respond. Try again."
-        : "Can't reach the Roomify server. Start the backend (uvicorn app.main:app --port 8000) and try again.",
+        : UNREACHABLE,
       0,
     );
   } finally {
@@ -44,7 +49,7 @@ async function request(path, { method = "GET", body, timeout = TIMEOUT_MS } = {}
   if (!response.ok) {
     if (response.status >= 500 && !data?.detail) {
       throw new ApiError(
-        "Can't reach the Roomify server. Start the backend (uvicorn app.main:app --port 8000) and try again.",
+        UNREACHABLE,
         response.status,
       );
     }

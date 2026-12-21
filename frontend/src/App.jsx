@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { checkHealth } from "./lib/api";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, MotionConfig } from "framer-motion";
 import Navbar from "./components/Navbar";
@@ -12,6 +13,11 @@ import Saved from "./pages/Saved";
 
 export default function App() {
   const location = useLocation();
+
+  // Wake the backend early (free hosting sleeps when idle) so it's ready by the time a plan is requested.
+  useEffect(() => {
+    checkHealth().catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!location.hash) window.scrollTo({ top: 0 });

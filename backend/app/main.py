@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes import router
-from app.core.config import APP_NAME, APP_VERSION, CORS_ORIGINS
+from app.core.config import APP_NAME, APP_VERSION, CORS_ORIGIN_REGEX, CORS_ORIGINS
 from app.services.catalog import CatalogError
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION,
@@ -21,6 +21,7 @@ app = FastAPI(title=APP_NAME, version=APP_VERSION,
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
+    allow_origin_regex=CORS_ORIGIN_REGEX,
     allow_methods=["*"],
     allow_headers=["*"],
 )

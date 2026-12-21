@@ -1,0 +1,41 @@
+# Render Blueprint: deploys the Roomify API and website from this repo, free plan.
+# Render dashboard > New > Blueprint > pick this repo > Apply.
+#
+# The website calls the API at https://roomify-api.onrender.com. If Render gives
+# the API a different address (shown on its page), change VITE_API_URL on the
+# roomify-web service to match and redeploy it.
+
+services:
+  - type: web
+    name: roomify-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      # The free plan has 512 MB of memory: too little for the optional CLIP/OWL-ViT models.
+      - key: ROOMIFY_ML
+        value: "off"
+
+  - type: web
+    name: roomify-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_URL
+        value: https://roomify-api.onrender.com/api
+    routes:
+      # Single-page app: every path serves index.html and React Router takes over.
+      - type: rewrite
+        source: /*
+        destination: /index.html
