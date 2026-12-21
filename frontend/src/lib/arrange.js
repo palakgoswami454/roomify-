@@ -292,7 +292,10 @@ export function autoArrange(pieces, room, openings = []) {
     const base = arr.placed.find((x) => x.piece.category === "coffee_table") ?? (anchor ? { box: bounds(anchor.piece, anchor.placement) } : null);
     if (!base) return arr.anywhere(rug);
     const b = base.box;
-    const rotation = anchor && (anchor.wall === "left" || anchor.wall === "right") ? 90 : 0;
+    // Long side of the rug parallel to the anchor's wall (along the sofa, across the bed).
+    const alongX = !anchor || anchor.wall === "top" || anchor.wall === "bottom";
+    const longIsWidth = rug.width_cm >= rug.depth_cm;
+    const rotation = alongX === longIsWidth ? 0 : 90;
     const placement = clampToRoom(rug, { cx: (b.x1 + b.x2) / 2, cy: (b.y1 + b.y2) / 2, rotation: fitsInRoom(rug, rotation, room) ? rotation : 0 }, room);
     if (anchor?.piece.category === "bed") {
       const [fx, fy] = FRONT[anchor.wall];

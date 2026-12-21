@@ -2,11 +2,11 @@
 
 **Scan your space. Design your dream. Stay within your budget.**
 
-Roomify is an interior design and budget optimisation platform. You describe an empty room (photo, type, size, budget in INR, the furniture you need and the look you like) and Roomify recommends one piece per item from a furniture catalogue, keeps the total under your budget, and lets you arrange everything on a scaled 2D floor plan.
+Roomify furnishes a room within a budget. You upload a photo of the room, enter its size, your budget in rupees, the furniture you need and the look you like. Roomify recommends **real products from IKEA India** with store links, gives you three plans (Save, Balanced, Splurge) that never exceed the budget, lays them out on a scaled floor plan with doors and windows, shows the room in 3D, and can redraw your own photo with the new furniture using Stable Diffusion.
 
-This repository is the **MVP**: a React + FastAPI app with a rule-based recommender and a 138-product sample catalogue, structured so that ML models (CLIP, computer vision, OR-Tools) can be added later without rewrites.
+It is a React + FastAPI app built as an AI/ML engineering portfolio project: an exact budget optimiser, CLIP and OWL-ViT for reading the room photo, colour science for matching pieces, rule-based auto-layout with ergonomic checks, and an SDXL + ControlNet render pipeline on a free Colab GPU.
 
-> **Sample data notice.** Every product is a *sample*: names, prices and dimensions are realistic but invented, `product_url` is empty, and photos are illustrative stock images hot-linked from Unsplash. The UI labels every product "Sample product" and every inspiration photo as inspiration. Nothing is for sale.
+> **About the product data.** Real products were recorded by hand from IKEA India's public website; prices change, so every card shows the month its price was recorded and links to the store page. Product names, photos and prices belong to IKEA. A separate generated catalogue of *sample* products fills gaps and is clearly labelled as not for sale.
 
 ---
 
@@ -14,23 +14,27 @@ This repository is the **MVP**: a React + FastAPI app with a rule-based recommen
 
 | Area | What works |
 |---|---|
-| Landing page | Hero, before/after comparison slider, how-it-works steps, inspiration gallery that starts a design in the chosen style |
-| Room setup | Photo upload with drag-and-drop, preview and in-browser compression · room type · length and width in metres or feet · budget in ₹ with presets · furniture checklist per room type · six image-based style cards · inline validation |
-| Recommendation engine | Filters by room fit and style compatibility, scores each product, then solves a multiple-choice knapsack so the total **never exceeds the budget** |
-| No feasible plan | Explains the minimum cost and offers one-click fixes: raise the budget, skip some items, or switch to a related cheaper style |
-| Design dashboard | Room photo, style and colour palette, product cards with price and W × D × H, total, remaining, utilisation bar, spend by item, replace / remove / add with instant recalculation (options over budget are disabled) |
-| 2D floor planner | Scaled SVG plan, drag with mouse or touch, rotate 90°, keyboard nudging, pieces clamped inside the walls, overlap detection (rugs may sit under furniture), grid with 5 cm snap, smart starting layout |
-| Saved designs | Save, rename, reopen and delete designs (furniture, layout and photo) in `localStorage`; the work in progress also survives a page refresh |
+| Real catalogue | 106 IKEA India products across all 15 item types (price, size, material, colour, photo, store link, date checked). Add more stores with a CSV and `scripts/import_catalog.py`. Choose real, sample or both |
+| Room setup | Photo upload (drag-and-drop, compressed in the browser), room type, size in metres or feet, budget in ₹, furniture list with quantities, "already in the room" list, six style cards, inline validation |
+| Photo understanding | Dominant colours and tone (always). With the optional models: room type and closest style (CLIP zero-shot), furniture already in the photo with boxes drawn on it (OWL-ViT), one click to keep it instead of buying it |
+| Recommender | Room-fit and style filters, scoring by style, budget share and room colours, exact multiple-choice knapsack per plan, coherence pass for matching colours and metal finishes. Three plans: Save, Balanced, Splurge |
+| No feasible plan | Minimum cost explained, with one-click fixes: raise the budget, skip items, or switch to a cheaper related style |
+| Dashboard | Plan picker, product cards with store links and quantities, replace / remove / add with instant budget recalculation, spend breakdown, style and room palettes, mood board PNG |
+| AI picture | Your photo redrawn with the plan's furniture (SDXL + depth ControlNet, optional furniture clearing with OWL-ViT + inpainting), before/after slider, download |
+| Floor plan | Scaled SVG plan: drag, rotate, keyboard nudging, doors (with swing) and windows, auto-arrange, checks for overlaps, door swings, blocked windows, tight walkways and storage that can't open, PNG export |
+| 3D view | React Three Fiber room with low-poly furniture at real sizes, live with the 2D layout, doors and windows on the walls, PNG export |
+| Saved designs | Save, reopen and delete designs (plan, layout, openings, photo, AI picture) in the browser |
 
 ---
 
 ## Tech stack
 
-- **Frontend:** React 19, Vite, Tailwind CSS v4, Framer Motion, React Router, Lucide icons, SVG floor planner
-- **Backend:** Python, FastAPI, Pydantic v2, Uvicorn
-- **Data:** JSON catalogue (with a CSV copy), generated by a script
+- **Frontend:** React 19, Vite, Tailwind CSS v4, Framer Motion, React Router, React Three Fiber + drei, Lucide icons
+- **Backend:** Python, FastAPI, Pydantic v2, Pillow; optional PyTorch + Hugging Face Transformers (CLIP, OWL-ViT)
+- **AI render:** Diffusers (Stable Diffusion XL, ControlNet depth), Depth Anything V2, OWL-ViT, on Google Colab via a Cloudflare tunnel
+- **Data:** CSV per store → JSON catalogue; generated sample catalogue
 - **Storage:** browser `localStorage`
-- **Tests:** pytest (API + optimiser)
+- **Tests:** pytest (33 tests: optimiser, plans, quantities, photo analysis, render proxy)
 
 No paid APIs, no authentication, no payments.
 
@@ -42,36 +46,40 @@ No paid APIs, no authentication, no payments.
 roomify/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                  # FastAPI app, CORS, readable validation errors
-│   │   ├── schemas.py               # Pydantic request/response models + validation
-│   │   ├── utils.py                 # ₹ formatting (Indian digit grouping)
-│   │   ├── api/routes.py            # /api/health, /meta, /products, /recommend, /alternatives
-│   │   ├── core/config.py           # rooms, styles, categories, style affinity, limits
+│   │   ├── main.py                    # FastAPI app, CORS, readable validation errors
+│   │   ├── schemas.py                 # request/response models and validation
+│   │   ├── api/routes.py              # all /api endpoints
+│   │   ├── core/config.py             # rooms, styles, categories, plan tiers, limits
 │   │   └── services/
-│   │       ├── catalog.py           # catalogue repository (JSON today, DB later)
+│   │       ├── catalog.py             # loads real + sample catalogues
+│   │       ├── images.py              # restricted photo proxy (for PNG export)
+│   │       ├── render.py              # AI render prompt builder and proxy
+│   │       ├── vision/                # palette (Pillow), CLIP + OWL-ViT (optional)
 │   │       └── recommender/
-│   │           ├── base.py          # BaseRecommender interface
-│   │           ├── scoring.py       # room fit, style score, budget fit, explanations
-│   │           ├── optimizer.py     # multiple-choice knapsack (dynamic programming)
-│   │           └── rule_based.py    # pipeline + infeasibility suggestions
-│   ├── data/furniture.json          # 138 sample products (+ furniture.csv)
-│   ├── scripts/
-│   │   ├── generate_dataset.py      # rebuilds the sample catalogue
-│   │   └── check_images.py          # checks every product photo URL
-│   ├── tests/test_recommender.py
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── pages/                   # Landing, Setup, Design, Planner, Saved
-│   │   ├── components/              # cards, budget panel, modals, before/after, planner canvas
-│   │   ├── context/                 # DesignContext (current design), ToastContext
-│   │   ├── lib/                     # api, budget maths, layout geometry, storage, image, constants
-│   │   └── App.jsx, main.jsx, index.css
-│   ├── index.html
-│   ├── vite.config.js               # proxies /api → http://127.0.0.1:8000
-│   └── package.json
-├── start-backend.bat                # Windows one-click helpers
-├── start-frontend.bat
+│   │           ├── base.py            # BaseRecommender interface
+│   │           ├── scoring.py         # room fit, style, budget fit, explanations
+│   │           ├── colour.py          # colour words → Lab, room and pair harmony
+│   │           ├── optimizer.py       # multiple-choice knapsack (dynamic programming)
+│   │           └── rule_based.py      # candidates, three plans, coherence, fallbacks
+│   ├── data/
+│   │   ├── real/ikea_in.csv           # real products (edit this, then import)
+│   │   ├── furniture_real.json        # built by scripts/import_catalog.py
+│   │   └── furniture.json             # generated sample products
+│   ├── scripts/                       # import_catalog, generate_dataset, check_images, download_models
+│   ├── tests/
+│   ├── requirements.txt
+│   └── requirements-ml.txt            # optional photo models
+├── frontend/src/
+│   ├── pages/                         # Landing, Setup, Design, Planner, Saved
+│   ├── components/                    # cards, plan picker, mood board, AI render, planner (2D + 3D)
+│   ├── context/                       # DesignContext (current design), ToastContext
+│   └── lib/                           # api, arrange, clearance, openings, layout, budget, moodboard, colour
+├── ai_render/
+│   ├── render_server.py               # SDXL render API (--fake for a no-GPU preview)
+│   ├── roomify_render_colab.ipynb     # run it on Colab's free GPU
+│   └── README.md
+├── .devcontainer/                     # GitHub Codespaces setup
+├── start-backend.bat, start-frontend.bat
 └── README.md
 ```
 
@@ -111,7 +119,7 @@ npm --version
 
 ### 2. Open the project
 
-Unzip `roomify`, then in VS Code choose **File → Open Folder…** and pick the `roomify` folder. Open a terminal with **Terminal → New Terminal** (PowerShell is fine).
+Clone the repo (`git clone https://github.com/palakgoswami454/roomify-.git`) or download it as a ZIP from GitHub, then in VS Code choose **File → Open Folder…** and pick the folder. Open a terminal with **Terminal → New Terminal** (PowerShell is fine).
 
 ### 3. Start the backend (terminal 1)
 
@@ -147,6 +155,16 @@ Double-click `start-backend.bat` and `start-frontend.bat` in the project folder 
 
 On macOS or Linux, activate the venv with `source .venv/bin/activate`; everything else is the same.
 
+### Optional: photo understanding (room type, style, furniture already in the room)
+
+```powershell
+cd backend
+pip install -r requirements-ml.txt      # PyTorch CPU build + transformers, about 1 GB
+python scripts/download_models.py       # optional: fetch CLIP and OWL-ViT now
+```
+
+Restart the backend. Without these, photo uploads still give colours and tone.
+
 ### Run the tests
 
 ```powershell
@@ -162,72 +180,96 @@ pytest
 | "Can't reach the Roomify server" in the app | The backend isn't running on port 8000. Start it (step 3). |
 | `uvicorn` is not recognised | Activate the venv first (`.\.venv\Scripts\Activate.ps1`). |
 | Port 5173 or 8000 already in use | Close the other app, or run `uvicorn ... --port 8001` and change the proxy target in `frontend/vite.config.js`. |
-| Some product photos show a line drawing | That stock photo didn't load (offline, blocked, or removed). Run `python scripts/check_images.py` to list broken URLs and swap them in `scripts/generate_dataset.py`. |
+| Some product photos show a line drawing | That photo didn't load (offline, blocked, or removed by the store). Run `python scripts/check_images.py` to list broken URLs, then fix them in `data/real/*.csv` and run `python scripts/import_catalog.py`. |
+| Photo AI says it's off | Install the optional models: `pip install -r requirements-ml.txt` (see *Photo understanding* below). |
 | "Browser storage is full" when saving | Delete older saved designs; room photos take the most space. |
 
 ---
 
 ## How the recommender works
 
-`POST /api/recommend` runs four steps (`backend/app/services/recommender/`):
+`POST /api/recommend` (`backend/app/services/recommender/`):
 
-1. **Candidates.** For each requested category, keep products that fit inside the room in either orientation, don't take more than a sensible share of the floor (e.g. a bed ≤ 40 %), and whose style mixes with the chosen one (style affinity ≥ 0.4; e.g. Japandi ↔ Minimalist = 0.8).
-2. **Scoring.** `score = 0.6 × style_affinity + 0.4 × budget_fit`, where `budget_fit` measures closeness to that category's share of the budget (sofas and beds get the biggest shares).
-3. **Optimisation.** Choosing exactly one product per category to maximise total score with `Σ price ≤ budget` is a *multiple-choice knapsack problem*. It's solved exactly with dynamic programming over the budget in small rupee steps; prices round **up**, so the result can never exceed the budget.
-4. **Fallbacks.** If even the cheapest combination is too expensive, the API returns `feasible: false` with the minimum cost and structured suggestions (`increase_budget`, `remove_categories` for non-essential items, `change_style`) that the UI applies in one click. Items that can't fit the room are reported in `unavailable_categories`.
+1. **Candidates.** Per item type, products that fit inside the room in either orientation, don't take more than a sensible share of the floor (a bed ≤ 40 %), and whose style mixes with the chosen one (style affinity ≥ 0.4, e.g. Japandi ↔ Minimalist = 0.8). In "real" mode, samples are used only for item types with no real match.
+2. **Scoring.** `0.6 × style affinity + 0.4 × budget fit`, where budget fit compares the price with that item's share of the plan's budget (beds and sofas get the biggest shares; extra quantities widen a share). With a room photo, 12 % of the score goes to how well the product's colour sits with the room's colours (distance in CIE Lab space).
+3. **Optimisation.** One product per item type (times its quantity) maximising total score with `Σ price × quantity ≤ cap`: a multiple-choice knapsack, solved exactly by dynamic programming over the budget in small rupee steps. Prices round up, so a plan can never go over.
+4. **Coherence.** A local search swaps single pieces when it makes the room's colours and metal finishes go together better (no brass next to chrome), still within the cap.
+5. **Three plans.** Save aims at ~55 % of the budget (capped at 70 %), Balanced at ~85 %, Splurge at 100 %, each with a different eagerness to spend. Identical plans are merged.
+6. **Fallbacks.** If nothing fits, the API explains the minimum cost and returns one-click suggestions.
 
-Replacing or adding items calls `POST /api/alternatives`; budget figures are recalculated in the browser (`frontend/src/lib/budget.js`).
+Furniture the user already owns costs nothing, is excluded from the plan and still counts for crowding and the floor plan.
+
+## Photo understanding
+
+`POST /api/analyze-photo` always returns the photo's dominant colours (median-cut quantisation) and tone. When `requirements-ml.txt` is installed:
+
+- **Room type and style:** CLIP (`openai/clip-vit-base-patch32`) zero-shot classification against prompts like "a photo of a bedroom" or "a japandi interior with light wood, linen and calm neutral tones".
+- **Furniture already in the room:** OWL-ViT (`google/owlvit-base-patch32`) open-vocabulary detection with text queries per furniture type; the best box per type above a threshold is returned and drawn on the photo.
+
+Models load lazily, run on CPU, and any failure falls back to colours only. Set `ROOMIFY_ML=off` to disable them.
+
+## AI room render
+
+See [`ai_render/README.md`](ai_render/README.md). In short: the backend turns the plan into a prompt ("interior design photo of a japandi, light ash wood, linen… bedroom, furnished with a bed (white, particleboard); two nightstands (dark grey, engineered wood)…"), and the render server on Colab runs Depth Anything V2 for a depth map, optionally clears existing furniture (OWL-ViT boxes → SDXL inpainting), then SDXL + depth ControlNet img2img so the room's geometry stays and the furniture changes.
+
+## Floor plan rules
+
+- **Auto-arrange** (`frontend/src/lib/arrange.js`): the bed goes where it leaves the most open floor, nightstands beside it; the sofa on the longest free wall with the coffee table 45 cm in front, the TV unit opposite and armchairs at the table's ends; the desk by a window with its chair; the rug under the anchor; storage where it has the most room to open; nothing in a door's swing; tall pieces away from windows.
+- **Checks** (`frontend/src/lib/clearance.js`): overlaps; furniture in a door swing; tall furniture in front of a window; under 55 cm between large pieces (75 cm is comfortable); coffee table under 30 cm from the sofa (40–50 cm is comfortable); storage facing a wall or blocked within 60 cm in front.
 
 ### API
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health` | Status and product count |
+| GET | `/api/health` | Status and product counts (real, sample) |
 | GET | `/api/meta` | Room types, styles, categories |
-| GET | `/api/products?category=&style=&max_price=` | Browse the catalogue |
+| GET | `/api/products?category=&style=&max_price=&source=` | Browse the catalogue |
 | GET | `/api/products/{id}` | One product |
-| POST | `/api/recommend` | Full plan within budget |
-| POST | `/api/alternatives` | Swap/add options for one category |
+| POST | `/api/recommend` | Three plans within budget |
+| POST | `/api/alternatives` | Swap/add options for one item type |
+| POST | `/api/analyze-photo` | Colours, tone, room type, style, existing furniture |
+| GET | `/api/image?url=` | Product photo via the API (IKEA and Unsplash only) |
+| GET | `/api/render/health?url=` | Is the render server up |
+| POST | `/api/render` | AI concept render of the room photo |
 
 Example request:
 
 ```json
 {
-  "room_type": "living_room",
-  "length_cm": 450,
-  "width_cm": 380,
-  "style": "japandi",
-  "budget": 150000,
-  "categories": ["sofa", "coffee_table", "tv_unit", "rug", "floor_lamp"]
+  "room_type": "bedroom",
+  "length_cm": 350,
+  "width_cm": 300,
+  "style": "cozy",
+  "budget": 90000,
+  "categories": ["bed", "wardrobe", "nightstand", "rug", "floor_lamp"],
+  "quantities": {"nightstand": 2},
+  "owned": [],
+  "catalog": "real",
+  "room_palette": ["#D8C8AE", "#8A6446"]
 }
 ```
 
 ---
 
-## Dataset
+## Catalogue
 
-`backend/data/furniture.json` holds 138 products across 15 categories and 6 styles. Each product has:
-
-`id, name, category, price (INR), width_cm, depth_cm, height_cm, colour, material, style, image_url, product_url (null), is_sample (true), source`
-
-Regenerate it with `python scripts/generate_dataset.py` (deterministic, seed 42). To use a real catalogue later, produce a file with the same fields, or replace `FurnitureCatalog` with a database-backed class.
+- **Real products:** `backend/data/real/ikea_in.csv`. Columns: `id, name, category, price, width_cm, depth_cm, height_cm (may be blank), shape (rect/round), colour, material, style, retailer, product_url, image_url, price_checked (YYYY-MM)`. Add a CSV per store in `data/real/` and run `python scripts/import_catalog.py`; bad rows are listed with their line numbers and skipped. The style column is Roomify's own judgement of each product.
+- **Samples:** `backend/data/furniture.json`, 138 generated products (`python scripts/generate_dataset.py`, deterministic).
 
 ---
 
-## Roadmap: where future features plug in
+## Roadmap
 
-| Future feature | Where it goes |
+| Next step | Where it goes |
 |---|---|
-| CLIP-based recommendations | New class implementing `BaseRecommender`, or replace `style_score` in `scoring.py` with image–text similarity; switch it in `recommender/__init__.py` |
-| OR-Tools budget optimisation | Swap `choose_one_per_group` in `optimizer.py` for a CP-SAT model (add floor-area, colour or quantity constraints) |
-| Room segmentation, automatic dimensions | New `services/vision/` module and an upload endpoint; the frontend already sends the room photo as a compressed image |
-| Automatic furniture placement | Return placements in the `{ cx, cy, rotation }` shape used by `frontend/src/lib/layout.js` |
-| AI-generated visualisation, 3D view | New page reading the same design object (`setup`, `items`, `layout`) from `DesignContext` |
-| Real Indian retailer catalogues | New `FurnitureCatalog` source; set `is_sample: false` and a real `product_url` |
+| CLIP image embeddings for style matching | Replace `style_score` in `scoring.py` with image–text similarity between product photos and the style prompt |
+| OR-Tools CP-SAT optimiser | Replace `choose_one_per_group` + the coherence pass with one model that also handles floor area and pairwise harmony |
+| Room size from the photo | Use the depth map and a reference object (a door is about 2.1 m) in `services/vision/` |
+| More stores | One CSV per retailer in `data/real/`; automatic price refresh where a store allows it |
 | Accounts and a database | Replace `frontend/src/lib/storage.js` with API calls; add auth to FastAPI |
 
 ---
 
 ## Credits
 
-Interior and furniture photos: [Unsplash](https://unsplash.com) (free to use under the Unsplash License). Fonts: Cormorant Garamond and Figtree via Fontsource (SIL Open Font License).
+Product names, photos and prices: [IKEA India](https://www.ikea.com/in/en/) (linked to their product pages; recorded for a non-commercial student project). Inspiration photos: [Unsplash](https://unsplash.com). Models: OpenAI CLIP, Google OWL-ViT, Stability AI SDXL, Depth Anything V2 (via Hugging Face). Fonts: Cormorant Garamond and Figtree via Fontsource (SIL Open Font License).
