@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------ */
+/* Design tokens: ivory and linen grounds, sage and olive for working  */
+/* colour, brass used sparingly for emphasis.                          */
+/* ------------------------------------------------------------------ */
+@theme {
+  --color-ivory: #f8f4ec;
+  --color-paper: #fdfbf7;
+  --color-linen: #ede4d3;
+  --color-sand: #dccfb8;
+  --color-stone: #8e8a7c;
+  --color-sage: #a7b29a;
+  --color-sage-soft: #dfe4d6;
+  --color-sage-deep: #6f7c63;
+  --color-olive: #3d4531;
+  --color-ink: #23271d;
+  --color-brass: #a8844a;
+  --color-alert: #a3472f;
+  --color-alert-soft: #f4e2da;
+
+  --font-display: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --radius-arch: 999px 999px 18px 18px;
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-ivory);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    min-height: 100vh;
+    background: var(--color-ivory);
+  }
+  h1, h2, h3, .font-display {
+    font-variant-numeric: lining-nums; /* Cormorant defaults to old-style figures */
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: 1.05;
+  }
+  ::selection {
+    background: var(--color-sage-soft);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-olive);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  .arch {
+    border-radius: var(--radius-arch);
+    overflow: hidden;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    padding: 0.8rem 1.4rem;
+    font-weight: 500;
+    font-size: 0.95rem;
+    transition: background-color 0.2s var(--ease-soft), color 0.2s var(--ease-soft),
+      border-color 0.2s var(--ease-soft), transform 0.2s var(--ease-soft);
+    white-space: nowrap;
+  }
+  .btn:active {
+    transform: scale(0.98);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--color-olive);
+    color: var(--color-ivory);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-ink);
+  }
+  .btn-secondary {
+    border: 1px solid var(--color-sand);
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--color-olive);
+  }
+  .btn-ghost {
+    color: var(--color-olive);
+    padding-inline: 0.75rem;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--color-linen);
+  }
+  .btn-sm {
+    padding: 0.5rem 0.95rem;
+    font-size: 0.85rem;
+  }
+  .field {
+    width: 100%;
+    border-radius: 14px;
+    border: 1px solid var(--color-sand);
+    background: var(--color-paper);
+    padding: 0.85rem 1rem;
+    font-size: 1rem;
+    color: var(--color-ink);
+    transition: border-color 0.2s;
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--color-olive);
+    box-shadow: 0 0 0 3px var(--color-sage-soft);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--color-alert);
+  }
+  .panel {
+    background: var(--color-paper);
+    border: 1px solid var(--color-linen);
+    border-radius: 22px;
+  }
+  .label {
+    font-size: 0.85rem;
+    color: var(--color-sage-deep);
+    font-weight: 500;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

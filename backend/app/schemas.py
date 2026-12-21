@@ -1,0 +1,120 @@
+"""Request and response models (Pydantic handles validation and error messages)."""
+
+from typing import List, Literal, Optional
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.core.config import (
+    CATEGORIES,
+    MAX_BUDGET_INR,
+    MAX_ROOM_SIDE_CM,
+    MIN_BUDGET_INR,
+    MIN_ROOM_SIDE_CM,
+    ROOM_TYPES,
+    STYLES,
+)
+
+RoomType = Literal["bedroom", "living_room", "study_room"]
+Style = Literal["minimalist", "japandi", "bohemian", "modern", "luxury", "cozy"]
+
+
+class Product(BaseModel):
+    id: str
+    name: str
+    category: str
+    price: int
+    width_cm: float
+    depth_cm: float
+    height_cm: float
+    colour: str
+    material: str
+    style: str
+    image_url: str
+    product_url: Optional[str] = None
+    is_sample: bool = True
+    source: str = "Roomify sample catalogue"
+
+
+class RecommendedProduct(Product):
+    score: float = Field(description="0-1 match score used by the recommender")
+    reason: str
+
+
+class RoomRequest(BaseModel):
+    room_type: RoomType
+    length_cm: float = Field(ge=MIN_ROOM_SIDE_CM, le=MAX_ROOM_SIDE_CM)
+    width_cm: float = Field(ge=MIN_ROOM_SIDE_CM, le=MAX_ROOM_SIDE_CM)
+    style: Style
+
+
+class RecommendRequest(RoomRequest):
+    budget: int = Field(ge=MIN_BUDGET_INR, le=MAX_BUDGET_INR)
+    categories: List[str] = Field(min_length=1, max_length=len(CATEGORIES))
+
+    @field_validator("categories")
+    @classmethod
+    def unique_known_categories(cls, value: List[str]) -> List[str]:
+        unknown = [c for c in value if c not in CATEGORIES]
+        if unknown:
+            raise ValueError(f"Unknown furniture categories: {', '.join(unknown)}")
+        # Remove duplicates but keep the user's order.
+        return list(dict.fromkeys(value))
+
+    @model_validator(mode="after")
+    def categories_fit_room(self):
+        allowed = ROOM_TYPES[self.room_type]["allowed"]
+        wrong = [c for c in self.categories if c not in allowed]
+        if wrong:
+            label = ROOM_TYPES[self.room_type]["label"].lower()
+            names = ", ".join(CATEGORIES[c]["label"].lower() for c in wrong)
+            raise ValueError(f"These items are not offered for a {label}: {names}")
+        return self
+
+
+class AlternativesRequest(RoomRequest):
+    category: str
+    exclude_ids: List[str] = Field(default_factory=list)
+    limit: int = Field(default=12, ge=1, le=50)
+
+    @field_validator("category")
+    @classmethod
+    def known_category(cls, value: str) -> str:
+        if value not in CATEGORIES:
+            raise ValueError(f"Unknown furniture category: {value}")
+        return value
+
+
+class Suggestion(BaseModel):
+    """A one-click fix the frontend can apply when no plan fits."""
+    kind: Literal["increase_budget", "remove_categories", "change_style"]
+    message: str
+    budget: Optional[int] = None
+    categories: Optional[List[str]] = None
+    style: Optional[str] = None
+
+
+class CategorySpend(BaseModel):
+    category: str
+    label: str
+    amount: int
+    share: float
+
+
+class RecommendResponse(BaseModel):
+    feasible: bool
+    message: str
+    items: List[RecommendedProduct]
+    total_cost: int
+    budget: int
+    remaining_budget: int
+    utilization: float
+    category_breakdown: List[CategorySpend]
+    unavailable_categories: List[str]
+    warnings: List[str]
+    suggestions: List[Suggestion]
+    palette: List[str]
+    algorithm: str
+
+
+# Keep the style list in one place for the /meta endpoint.
+STYLE_IDS = list(STYLES.keys())
