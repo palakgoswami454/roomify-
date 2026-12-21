@@ -6,14 +6,17 @@ example CLIP image-text similarity) can later replace `style_score` without
 changing the optimiser.
 """
 
-from typing import Dict, List
+from typing import Dict, List, Optional, Sequence
 
 from app.core.config import CATEGORIES, STYLE_AFFINITY, STYLES
 from app.schemas import Product
 from app.utils import inr
+from app.services.recommender.colour import colour_to_rgb, is_neutral, room_fit
 
 STYLE_WEIGHT = 0.6
 BUDGET_WEIGHT = 0.4
+# When the user uploaded a photo, part of the weight goes to matching its colours.
+ROOM_COLOUR_WEIGHT = 0.12
 
 
 def style_score(product_style: str, wanted_style: str) -> float:
@@ -46,15 +49,17 @@ def budget_fit(price: float, target: float) -> float:
     return max(0.0, 1.0 - (price - target) / target)
 
 
-def product_score(product: Product, wanted_style: str, target: float) -> float:
-    return round(
-        STYLE_WEIGHT * style_score(product.style, wanted_style)
-        + BUDGET_WEIGHT * budget_fit(product.price, target),
-        4,
-    )
+def product_score(product: Product, wanted_style: str, target: float,
+                  room_palette: Optional[Sequence[str]] = None) -> float:
+    base = (STYLE_WEIGHT * style_score(product.style, wanted_style)
+            + BUDGET_WEIGHT * budget_fit(product.price, target))
+    if room_palette:
+        base = (1 - ROOM_COLOUR_WEIGHT) * base + ROOM_COLOUR_WEIGHT * room_fit(product.colour, room_palette)
+    return round(base, 4)
 
 
-def explain(product: Product, wanted_style: str, target: float) -> str:
+def explain(product: Product, wanted_style: str, target: float,
+            room_palette: Optional[Sequence[str]] = None) -> str:
     style_label = STYLES[wanted_style]["label"]
     if product.style == wanted_style:
         style_part = f"A {style_label} piece"
@@ -62,5 +67,10 @@ def explain(product: Product, wanted_style: str, target: float) -> str:
         style_part = f"A {STYLES[product.style]['label']} piece that pairs well with {style_label}"
     target_text = inr(round(target, -2))
     if product.price <= target:
-        return f"{style_part}, within the {target_text} set aside for this item."
-    return f"{style_part}, slightly above the {target_text} set aside, balanced by savings elsewhere."
+        text = f"{style_part}, within the {target_text} set aside for this item."
+    else:
+        text = f"{style_part}, slightly above the {target_text} set aside, balanced by savings elsewhere."
+    rgb = colour_to_rgb(product.colour)
+    if room_palette and rgb and not is_neutral(rgb) and room_fit(product.colour, room_palette) >= 0.75:
+        text += " Its colour picks up tones from your room photo."
+    return text

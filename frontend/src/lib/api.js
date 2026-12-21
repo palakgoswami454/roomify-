@@ -12,9 +12,9 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = "GET", body } = {}) {
+async function request(path, { method = "GET", body, timeout = TIMEOUT_MS } = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeout);
   let response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -65,6 +65,7 @@ export const getRecommendations = (setup) =>
       style: setup.style,
       categories: setup.categories,
       catalog: setup.catalog ?? "real",
+      room_palette: setup.matchRoomColours && setup.roomPalette?.length ? setup.roomPalette : null,
     },
   });
 
@@ -85,3 +86,11 @@ export const getAlternatives = (setup, category, excludeIds = []) =>
   });
 
 export const checkHealth = () => request("/health");
+
+/**
+ * Colours, tone and (when the ML extras are installed) room type, style and the
+ * furniture already in the photo. The first call can take a while because the
+ * backend loads its models, so this gets a long timeout.
+ */
+export const analyzePhoto = (dataUrl) =>
+  request("/analyze-photo", { method: "POST", body: { image: dataUrl }, timeout: 180000 });

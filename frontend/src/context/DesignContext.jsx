@@ -16,6 +16,9 @@ export const EMPTY_SETUP = {
   categories: ["sofa", "coffee_table", "tv_unit", "rug", "floor_lamp"],
   catalog: "real",
   photo: null,
+  analysis: null, // result of /api/analyze-photo for the current photo
+  roomPalette: [], // hex colours from the photo
+  matchRoomColours: true,
 };
 
 const EMPTY_DESIGN = {

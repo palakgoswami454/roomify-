@@ -1,0 +1,8 @@
+# Optional: photo understanding (room type, style and furniture already in the room).
+# About 1 GB to download the first time (PyTorch CPU build + two models).
+#   pip install -r requirements-ml.txt
+#   python scripts/download_models.py      # optional: fetch the models now instead of on first use
+--extra-index-url https://download.pytorch.org/whl/cpu
+-r requirements.txt
+torch>=2.2
+transformers>=4.44,<6

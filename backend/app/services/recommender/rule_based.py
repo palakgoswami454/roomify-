@@ -113,7 +113,8 @@ class RuleBasedRecommender(BaseRecommender):
         groups = {}
         for c in plannable:
             scored = sorted(
-                ((p.id, p.price, product_score(p, request.style, targets[c])) for p in candidates[c]),
+                ((p.id, p.price, product_score(p, request.style, targets[c], request.room_palette))
+                 for p in candidates[c]),
                 key=lambda t: t[2], reverse=True,
             )
             groups[c] = scored[:MAX_CANDIDATES_PER_CATEGORY]
@@ -140,7 +141,7 @@ class RuleBasedRecommender(BaseRecommender):
             product_id, _, score = chosen[c]
             product = self.catalog.get(product_id)
             items.append(RecommendedProduct(
-                **product.model_dump(), score=score, reason=explain(product, request.style, targets[c]),
+                **product.model_dump(), score=score, reason=explain(product, request.style, targets[c], request.room_palette),
             ))
 
         furnished = sum(p.width_cm * p.depth_cm for p in items if CATEGORIES[p.category]["floor"])

@@ -6,7 +6,8 @@ import PageTransition from "../components/PageTransition";
 import SmartImage from "../components/SmartImage";
 import { useDesign } from "../context/DesignContext";
 import { useToast } from "../context/ToastContext";
-import { getRecommendations } from "../lib/api";
+import { analyzePhoto, getRecommendations } from "../lib/api";
+import PhotoInsights, { DetectionOverlay } from "../components/PhotoInsights";
 import { prepareRoomPhoto } from "../lib/image";
 import { BUDGET_PRESETS, CATALOG_OPTIONS, CATEGORIES, LIMITS, ROOM_BY_ID, ROOM_TYPES, STYLE_BY_ID, STYLES } from "../lib/constants";
 import { CM_PER_FOOT, formatINR } from "../lib/format";
@@ -73,7 +74,12 @@ export default function Setup() {
     categories: initial.categories,
     style: initial.style,
     catalog: initial.catalog ?? "real",
+    roomPalette: initial.roomPalette ?? [],
+    matchRoomColours: initial.matchRoomColours ?? true,
   });
+  // { status: "loading" | "ready" | "error", data?, error? } for the current photo
+  const [analysis, setAnalysis] = useState(initial.analysis ? { status: "ready", data: initial.analysis } : null);
+  const photoRun = useRef(0);
   const [submitted, setSubmitted] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const [loadingPhoto, setLoadingPhoto] = useState(false);
@@ -92,13 +98,38 @@ export default function Setup() {
   const handleFile = async (file) => {
     setPhotoError("");
     setLoadingPhoto(true);
+    let photo;
     try {
-      set({ photo: await prepareRoomPhoto(file) });
+      photo = await prepareRoomPhoto(file);
+      set({ photo, roomPalette: [] });
     } catch (error) {
       setPhotoError(error.message);
+      return;
     } finally {
       setLoadingPhoto(false);
     }
+    readPhoto(photo);
+  };
+
+  // Ask the backend what it can tell from the photo. Ignores results for a photo that was since replaced.
+  const readPhoto = async (photo) => {
+    const run = ++photoRun.current;
+    setAnalysis({ status: "loading" });
+    try {
+      const data = await analyzePhoto(photo);
+      if (run !== photoRun.current) return;
+      setAnalysis({ status: "ready", data });
+      set({ roomPalette: data.palette.slice(0, 5).map((c) => c.hex) });
+    } catch (error) {
+      if (run !== photoRun.current) return;
+      setAnalysis({ status: "error", error: error.message });
+    }
+  };
+
+  const removePhoto = () => {
+    photoRun.current += 1;
+    setAnalysis(null);
+    set({ photo: null, roomPalette: [] });
   };
 
   const changeRoomType = (roomType) => set({ roomType, categories: ROOM_BY_ID[roomType].defaults });
@@ -134,6 +165,9 @@ export default function Setup() {
       categories: current.categories,
       catalog: current.catalog,
       photo: current.photo,
+      analysis: analysis?.status === "ready" ? analysis.data : null,
+      roomPalette: current.roomPalette,
+      matchRoomColours: current.matchRoomColours,
     };
 
     setStatus("loading");
@@ -190,6 +224,7 @@ export default function Setup() {
               {form.photo ? (
                 <div className="relative max-w-xl overflow-hidden rounded-[22px]">
                   <img src={form.photo} alt="Your room" className="aspect-[4/3] w-full object-cover" />
+                  {analysis?.status === "ready" && <DetectionOverlay detected={analysis.data.detected} />}
                   <div className="absolute right-3 top-3 flex gap-2">
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => fileInput.current?.click()}>
                       Change photo
@@ -197,7 +232,7 @@ export default function Setup() {
                     <button
                       type="button"
                       className="rounded-full bg-paper p-2 text-ink hover:bg-linen"
-                      onClick={() => set({ photo: null })}
+                      onClick={removePhoto}
                       aria-label="Remove photo"
                     >
                       <X className="h-4 w-4" />
@@ -241,6 +276,17 @@ export default function Setup() {
                   event.target.value = "";
                 }}
               />
+              {form.photo && (
+                <PhotoInsights
+                  analysis={analysis}
+                  roomType={form.roomType}
+                  style={form.style}
+                  matchColours={form.matchRoomColours}
+                  onUseRoomType={changeRoomType}
+                  onUseStyle={(style) => set({ style })}
+                  onToggleColours={(matchRoomColours) => set({ matchRoomColours })}
+                />
+              )}
             </Section>
 
             <Section number="2" title="Room type">

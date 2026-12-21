@@ -115,6 +115,19 @@ export default function Design() {
                     </div>
                   ))}
                 </div>
+                {setup.roomPalette?.length > 0 && (
+                  <div className="mt-5">
+                    <p className="label">Your room&apos;s colours</p>
+                    <div className="mt-2 flex h-6 overflow-hidden rounded-full border border-ink/5">
+                      {setup.roomPalette.map((c) => (
+                        <span key={c} title={c} className="flex-1" style={{ background: c }} />
+                      ))}
+                    </div>
+                    <p className="mt-1.5 text-[0.75rem] text-ink/50">
+                      {setup.matchRoomColours ? "Furniture was matched to these." : "Not used for matching."}
+                    </p>
+                  </div>
+                )}
               </div>
             </section>
           </div>

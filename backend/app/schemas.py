@@ -54,6 +54,20 @@ class RoomRequest(BaseModel):
 class RecommendRequest(RoomRequest):
     budget: int = Field(ge=MIN_BUDGET_INR, le=MAX_BUDGET_INR)
     categories: List[str] = Field(min_length=1, max_length=len(CATEGORIES))
+    room_palette: Optional[List[str]] = Field(
+        default=None, max_length=8, description="Hex colours read from the room photo (#RRGGBB)")
+
+    @field_validator("room_palette")
+    @classmethod
+    def hex_colours(cls, value: Optional[List[str]]) -> Optional[List[str]]:
+        if value is None:
+            return value
+        import re
+
+        bad = [c for c in value if not re.fullmatch(r"#[0-9A-Fa-f]{6}", c)]
+        if bad:
+            raise ValueError(f"Room colours must look like #A1B2C3 (got {', '.join(bad)})")
+        return value or None
 
     @field_validator("categories")
     @classmethod
@@ -122,3 +136,46 @@ class RecommendResponse(BaseModel):
 
 # Keep the style list in one place for the /meta endpoint.
 STYLE_IDS = list(STYLES.keys())
+
+
+# --------------------------------------------------------------------------- #
+# Photo analysis
+# --------------------------------------------------------------------------- #
+class PhotoRequest(BaseModel):
+    image: str = Field(min_length=100, max_length=12_000_000,
+                       description="Room photo as a data URL (data:image/jpeg;base64,...)")
+
+
+class PaletteColour(BaseModel):
+    hex: str
+    share: float
+
+
+class PhotoTone(BaseModel):
+    lightness: float
+    warmth: float
+    saturation: float
+    summary: str
+
+
+class ZeroShotResult(BaseModel):
+    id: str
+    confidence: float
+    scores: dict
+
+
+class DetectedFurniture(BaseModel):
+    category: str
+    confidence: float
+    box: dict
+
+
+class PhotoAnalysis(BaseModel):
+    palette: List[PaletteColour]
+    tone: PhotoTone
+    ml_available: bool
+    room_type: Optional[ZeroShotResult] = None
+    style: Optional[ZeroShotResult] = None
+    detected: Optional[List[DetectedFurniture]] = None
+    message: Optional[str] = None
+    models: Optional[dict] = None

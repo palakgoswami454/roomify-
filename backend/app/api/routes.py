@@ -5,9 +5,12 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.config import CATEGORIES, ROOM_TYPES, STYLES
-from app.schemas import AlternativesRequest, Product, RecommendRequest, RecommendResponse
+from app.schemas import (AlternativesRequest, PhotoAnalysis, PhotoRequest, Product, RecommendRequest,
+                         RecommendResponse)
 from app.services.catalog import FurnitureCatalog, get_catalog
 from app.services.recommender import BaseRecommender, get_recommender
+from app.services.vision import analyze_photo, decode_data_url
+from app.services.vision.service import PhotoError
 
 router = APIRouter(prefix="/api")
 
@@ -59,3 +62,13 @@ def recommend(request: RecommendRequest, recommender: BaseRecommender = Depends(
 @router.post("/alternatives", response_model=List[Product])
 def alternatives(request: AlternativesRequest, recommender: BaseRecommender = Depends(get_recommender)):
     return recommender.alternatives(request)
+
+
+@router.post("/analyze-photo", response_model=PhotoAnalysis)
+def analyze(request: PhotoRequest):
+    """Colours and tone always; room type, style and existing furniture when the ML extras are installed."""
+    try:
+        image = decode_data_url(request.image)
+    except PhotoError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return analyze_photo(image)

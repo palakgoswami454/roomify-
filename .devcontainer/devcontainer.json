@@ -10,10 +10,11 @@
   // Runs once, when the codespace is created.
   "postCreateCommand": "pip install --user -r backend/requirements.txt && cd frontend && npm install",
 
-  // Runs every time you open the codespace: backend and website in two terminals.
+  // Runs every time you open the codespace: picks up any new packages from a
+  // git pull, then starts the backend and website in two terminals.
   "postAttachCommand": {
-    "backend": "cd backend && python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
-    "website": "cd frontend && npm run dev"
+    "backend": "cd backend && pip install -q --user -r requirements.txt && python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
+    "website": "cd frontend && npm install --no-audit --no-fund && npm run dev"
   },
 
   "forwardPorts": [5173, 8000],
