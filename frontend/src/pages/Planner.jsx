@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bookmark, Grid3x3, RotateCw, Undo2 } from "lucide-react";
 import PageTransition from "../components/PageTransition";
 import EmptyState from "../components/EmptyState";
 import FloorPlanCanvas from "../components/planner/FloorPlanCanvas";
+
+// three.js is large, so the 3D view loads only when it is opened.
+const Room3D = lazy(() => import("../components/planner/Room3D"));
 import SaveDesignDialog from "../components/SaveDesignDialog";
 import { useDesign } from "../context/DesignContext";
 import { useToast } from "../context/ToastContext";
@@ -18,6 +21,7 @@ export default function Planner() {
   const items = pieces; // products × quantity, plus furniture the user already owns
   const [selectedId, setSelectedId] = useState(null);
   const [showGrid, setShowGrid] = useState(true);
+  const [view, setView] = useState("2d");
   const [saveOpen, setSaveOpen] = useState(false);
 
   // Make sure every piece has a position (e.g. after items changed on the dashboard).
@@ -90,6 +94,21 @@ export default function Planner() {
           <div className="panel overflow-hidden">
             {/* Toolbar */}
             <div className="flex flex-wrap items-center gap-2 border-b border-linen px-4 py-3">
+              <div className="mr-2 inline-flex rounded-full border border-sand bg-paper p-1" role="tablist" aria-label="View">
+                {[["2d", "2D plan"], ["3d", "3D view"]].map(([id, text]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === id}
+                    onClick={() => setView(id)}
+                    className={`rounded-full px-3.5 py-1 text-sm transition-colors ${view === id ? "bg-olive text-ivory" : "text-ink/70"}`}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+              {view === "2d" && (<>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -106,6 +125,7 @@ export default function Planner() {
               >
                 <Grid3x3 className="h-3.5 w-3.5" aria-hidden /> Grid and snap
               </button>
+              </>)}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -123,6 +143,14 @@ export default function Planner() {
             </div>
 
             <div className="bg-ivory/50 p-3 sm:p-6">
+              {view === "3d" ? (
+                <Suspense fallback={<div className="flex aspect-[4/3] items-center justify-center text-sm text-ink/55">Loading 3D view</div>}>
+                  <Room3D room={room} pieces={items} layout={design.layout} palette={palette} />
+                  <p className="mt-3 text-center text-[0.8rem] text-ink/50">
+                    Drag to orbit, scroll to zoom. Simple shapes at real sizes; switch to 2D to move pieces.
+                  </p>
+                </Suspense>
+              ) : (
               <FloorPlanCanvas
                 items={items}
                 layout={design.layout}
@@ -136,6 +164,7 @@ export default function Planner() {
                 onMove={moveItem}
                 onRotate={rotateItem}
               />
+              )}
             </div>
           </div>
 

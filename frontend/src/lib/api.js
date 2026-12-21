@@ -89,6 +89,9 @@ export const getAlternatives = (setup, category, excludeIds = []) =>
 
 export const checkHealth = () => request("/health");
 
+/** A product photo served through our API (same origin), so canvases can export it. */
+export const proxiedImage = (url) => (url ? `${API_BASE}/image?url=${encodeURIComponent(url)}` : null);
+
 /**
  * Colours, tone and (when the ML extras are installed) room type, style and the
  * furniture already in the photo. The first call can take a while because the
@@ -96,3 +99,29 @@ export const checkHealth = () => request("/health");
  */
 export const analyzePhoto = (dataUrl) =>
   request("/analyze-photo", { method: "POST", body: { image: dataUrl }, timeout: 180000 });
+
+
+/** Is the AI render server (Colab notebook or the local preview server) up, and are its models loaded? */
+export const renderServerHealth = (url) => request(`/render/health?url=${encodeURIComponent(url)}`, { timeout: 20000 });
+
+/** Redraw the room photo with the plan's furniture. Can take a minute or two on a free GPU. */
+export const renderRoom = ({ renderUrl, photo, setup, items, clearFurniture, strength }) =>
+  request("/render", {
+    method: "POST",
+    timeout: 600000,
+    body: {
+      render_url: renderUrl,
+      image: photo,
+      style: setup.style,
+      room_type: setup.roomType,
+      items: items.map((i) => ({
+        category: i.category,
+        name: i.name,
+        colour: i.colour,
+        material: i.material,
+        quantity: i.quantity ?? 1,
+      })),
+      clear_furniture: clearFurniture,
+      strength,
+    },
+  });

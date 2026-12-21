@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
-import { Bookmark, LayoutGrid, Pencil, Plus } from "lucide-react";
+import { Bookmark, LayoutGrid, Palette, Pencil, Plus } from "lucide-react";
 import PageTransition from "../components/PageTransition";
 import ProductCard from "../components/ProductCard";
 import PlanPicker from "../components/PlanPicker";
+import MoodBoard from "../components/MoodBoard";
+import AIRender from "../components/AIRender";
 import BudgetPanel from "../components/BudgetPanel";
 import AlternativesModal from "../components/AlternativesModal";
 import SaveDesignDialog from "../components/SaveDesignDialog";
@@ -17,11 +19,12 @@ import { CATEGORIES, ROOM_BY_ID, STYLE_BY_ID } from "../lib/constants";
 import { formatINR, formatMeters } from "../lib/format";
 
 export default function Design() {
-  const { design, hasPlan, replaceItem, removeItem, addItem, selectPlan, setQuantity } = useDesign();
+  const { design, hasPlan, replaceItem, removeItem, addItem, selectPlan, setQuantity, setRender } = useDesign();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [modal, setModal] = useState(null); // { mode: "replace" | "add", item? }
   const [saveOpen, setSaveOpen] = useState(false);
+  const [boardOpen, setBoardOpen] = useState(false);
 
   const { setup, items } = design;
   const summary = useMemo(() => summarizeBudget(items, setup.budget), [items, setup.budget]);
@@ -92,6 +95,9 @@ export default function Design() {
             <Link to="/setup" className="btn btn-ghost">
               <Pencil className="h-4 w-4" aria-hidden /> Edit brief
             </Link>
+            <button type="button" className="btn btn-secondary" onClick={() => setBoardOpen(true)} disabled={!items.length}>
+              <Palette className="h-4 w-4" aria-hidden /> Mood board
+            </button>
             <button type="button" className="btn btn-secondary" onClick={() => navigate("/planner")} disabled={!items.length}>
               <LayoutGrid className="h-4 w-4" aria-hidden /> Open floor plan
             </button>
@@ -158,6 +164,8 @@ export default function Design() {
 
           <BudgetPanel summary={summary} budget={setup.budget} />
         </div>
+
+        <AIRender setup={setup} items={items} render={design.render} onRendered={setRender} />
 
         {setup.owned?.length > 0 && (
           <p className="mt-6 rounded-2xl bg-sage-soft/60 px-5 py-3 text-sm text-olive">
@@ -228,6 +236,14 @@ export default function Design() {
         onPick={handlePick}
       />
       <SaveDesignDialog open={saveOpen} onClose={() => setSaveOpen(false)} />
+      <MoodBoard
+        open={boardOpen}
+        onClose={() => setBoardOpen(false)}
+        title={`${style.label} ${room.label.toLowerCase()}`}
+        subtitle={`${formatMeters(setup.lengthCm)} by ${formatMeters(setup.widthCm)}. ${pieceCount} pieces for ${formatINR(summary.total)} of ${formatINR(setup.budget)}.`}
+        items={items}
+        palette={palette}
+      />
     </PageTransition>
   );
 }

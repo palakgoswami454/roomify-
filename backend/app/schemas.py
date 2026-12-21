@@ -219,3 +219,33 @@ class PhotoAnalysis(BaseModel):
     detected: Optional[List[DetectedFurniture]] = None
     message: Optional[str] = None
     models: Optional[dict] = None
+
+
+# --------------------------------------------------------------------------- #
+# AI room render
+# --------------------------------------------------------------------------- #
+class RenderItem(BaseModel):
+    category: str
+    name: str = ""
+    colour: str = ""
+    material: str = ""
+    quantity: int = Field(default=1, ge=1, le=4)
+
+
+class RenderRequest(BaseModel):
+    render_url: str = Field(min_length=10, max_length=300)
+    image: str = Field(min_length=100, max_length=12_000_000)
+    style: Style
+    room_type: RoomType
+    items: List[RenderItem] = Field(min_length=1, max_length=20)
+    clear_furniture: bool = False
+    strength: float = Field(default=0.75, ge=0.3, le=0.95)
+    seed: Optional[int] = None
+
+
+class RenderResponse(BaseModel):
+    image: str
+    prompt: str
+    seconds: float
+    seed: int
+    cleared: bool

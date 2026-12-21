@@ -33,6 +33,7 @@ const EMPTY_DESIGN = {
   palette: [],
   warnings: [],
   layout: {},
+  render: null, // last AI render { image, prompt, seed, cleared, createdAt }
   generatedAt: null,
 };
 
@@ -144,6 +145,8 @@ export function DesignProvider({ children }) {
     });
   }, []);
 
+  const setRender = useCallback((render) => setDesign((d) => ({ ...d, render })), []);
+
   const setLayout = useCallback((layout) => {
     setDesign((d) => ({ ...d, layout: typeof layout === "function" ? layout(d.layout) : layout }));
   }, []);
@@ -182,12 +185,13 @@ export function DesignProvider({ children }) {
       addItem,
       setLayout,
       resetLayout,
+      setRender,
       save,
       openDesign,
       startOver,
     }),
     [design, room, pieces, updateSetup, applyPlan, selectPlan, replaceItem, setQuantity, removeItem, addItem,
-      setLayout, resetLayout, save, openDesign, startOver],
+      setLayout, resetLayout, setRender, save, openDesign, startOver],
   );
 
   return <DesignContext.Provider value={value}>{children}</DesignContext.Provider>;
