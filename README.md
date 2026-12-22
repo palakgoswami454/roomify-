@@ -2,6 +2,8 @@
 
 **Scan your space. Design your dream. Stay within your budget.**
 
+**Live demo:** https://roomify-rho-lyart.vercel.app
+
 Roomify furnishes a room within a budget. You upload a photo of the room, enter its size, your budget in rupees, the furniture you need and the look you like. Roomify recommends **real products from IKEA India** with store links, gives you three plans (Save, Balanced, Splurge) that never exceed the budget, lays them out on a scaled floor plan with doors and windows, shows the room in 3D, and can redraw your own photo with the new furniture using Stable Diffusion.
 
 It is a React + FastAPI app built as an AI/ML engineering portfolio project: an exact budget optimiser, CLIP and OWL-ViT for reading the room photo, colour science for matching pieces, rule-based auto-layout with ergonomic checks, and an SDXL + ControlNet render pipeline on a free Colab GPU.
