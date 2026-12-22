@@ -1,0 +1,6 @@
+.devcontainer
+**/node_modules
+**/__pycache__
+backend/tests
+backend/scripts
+ai_render

@@ -44,6 +44,8 @@ No paid APIs, no authentication, no payments.
 
 ```
 roomify/
+├── api/index.py                       # Vercel entry: runs the FastAPI backend as a function
+├── vercel.json                        # Vercel build + /api routing
 ├── backend/
 │   ├── app/
 │   │   ├── main.py                    # FastAPI app, CORS, readable validation errors
@@ -85,16 +87,17 @@ roomify/
 
 ---
 
-## Deploy (free, on Render)
+## Deploy (free, on Vercel)
 
-`render.yaml` deploys the API and the website together.
+The website and the API deploy together as one Vercel project, with no card needed. `vercel.json` builds the React site and `api/index.py` runs the FastAPI backend as a Vercel Function under the same address, so there is no separate API URL or CORS to set up.
 
-1. Sign in at [render.com](https://render.com) with GitHub.
-2. **New > Blueprint**, pick this repo, then **Apply**. Render creates `roomify-api` (Python) and `roomify-web` (static site).
-3. When both are live, open `roomify-web`'s address (`https://roomify-web.onrender.com` or similar).
-4. If the API's address on Render isn't exactly `https://roomify-api.onrender.com`, open `roomify-web` > **Environment**, set `VITE_API_URL` to `<API address>/api`, and redeploy it.
+1. Sign in at [vercel.com](https://vercel.com) with GitHub.
+2. **Add New > Project**, import this repo, keep the defaults (Root Directory `./`) and click **Deploy**.
+3. Open the address Vercel gives you (`https://<project>.vercel.app`).
 
-Every push to `main` redeploys both. On the free plan the API sleeps after 15 minutes idle and takes up to a minute to wake; the site pings it on load so it's usually ready by the time you generate a plan. The optional photo models (CLIP, OWL-ViT) are off on the free plan (512 MB memory); colour reading, plans, 3D and the AI picture via Colab all work.
+Every push to `main` redeploys; other branches get preview links. The optional photo models (CLIP, OWL-ViT) are off in the deployed version because they don't fit a serverless function; colour reading, plans, 3D and the AI picture via Colab all work.
+
+**Render instead:** `render.yaml` still deploys the API and website as two Render services (**New > Blueprint**). Render asks for a card to verify the account, and its free API sleeps after 15 minutes idle.
 
 ---
 
