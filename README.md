@@ -6,7 +6,7 @@
 
 Roomify furnishes a room within a budget. You upload a photo of the room, enter its size, your budget in rupees, the furniture you need and the look you like. Roomify recommends **real products from IKEA India** with store links, gives you three plans (Save, Balanced, Splurge) that never exceed the budget, lays them out on a scaled floor plan with doors and windows, shows the room in 3D, and can redraw your own photo with the new furniture using Stable Diffusion.
 
-It is a React + FastAPI app built as an AI/ML engineering portfolio project: an exact budget optimiser, CLIP and OWL-ViT for reading the room photo, colour science for matching pieces, rule-based auto-layout with ergonomic checks, and an SDXL + ControlNet render pipeline on a free Colab GPU.
+It is a React + FastAPI app built as an AI/ML engineering portfolio project: an exact budget optimiser, CLIP and OWL-ViT for reading the room photo, colour science for matching pieces, rule-based auto-layout with ergonomic checks, and and an AI render pipeline on a free Colab GPU that draws the plan into your own photo, in perspective, without changing the room (SegFormer, LaMa, SDXL inpainting).
 
 > **About the product data.** Real products were recorded by hand from IKEA India's public website; prices change, so every card shows the month its price was recorded and links to the store page. Product names, photos and prices belong to IKEA. A separate generated catalogue of *sample* products fills gaps and is clearly labelled as not for sale.
 
@@ -22,7 +22,7 @@ It is a React + FastAPI app built as an AI/ML engineering portfolio project: an 
 | Recommender | Room-fit and style filters, scoring by style, budget share and room colours, exact multiple-choice knapsack per plan, coherence pass for matching colours and metal finishes. Three plans: Save, Balanced, Splurge |
 | No feasible plan | Minimum cost explained, with one-click fixes: raise the budget, skip items, or switch to a cheaper related style |
 | Dashboard | Plan picker, product cards with store links and quantities, replace / remove / add with instant budget recalculation, spend breakdown, style and room palettes, mood board PNG |
-| AI picture | Your photo redrawn with the plan's furniture (SDXL + depth ControlNet, optional furniture clearing with OWL-ViT + inpainting), before/after slider, download |
+| AI picture | The plan's furniture drawn into your own photo at real size and position, in perspective. The room stays pixel-identical: only each piece's outline is painted, never windows, doors or the ceiling. Several layout options (your plan, main piece on each visible wall) with instant placement previews; "Use this layout" sends one back to the floor plan |
 | Floor plan | Scaled SVG plan: drag, rotate, keyboard nudging, doors (with swing) and windows, auto-arrange, checks for overlaps, door swings, blocked windows, tight walkways and storage that can't open, PNG export |
 | 3D view | React Three Fiber room with low-poly furniture at real sizes, live with the 2D layout, doors and windows on the walls, PNG export |
 | Saved designs | Save, reopen and delete designs (plan, layout, openings, photo, AI picture) in the browser |
@@ -33,10 +33,10 @@ It is a React + FastAPI app built as an AI/ML engineering portfolio project: an 
 
 - **Frontend:** React 19, Vite, Tailwind CSS v4, Framer Motion, React Router, React Three Fiber + drei, Lucide icons
 - **Backend:** Python, FastAPI, Pydantic v2, Pillow; optional PyTorch + Hugging Face Transformers (CLIP, OWL-ViT)
-- **AI render:** Diffusers (Stable Diffusion XL, ControlNet depth), Depth Anything V2, OWL-ViT, on Google Colab via a Cloudflare tunnel
+- **AI render:** SegFormer (ADE20K) room segmentation, LaMa object removal, Stable Diffusion XL inpainting, camera recovery from a floor outline (numpy), on Google Colab via a Cloudflare tunnel
 - **Data:** CSV per store → JSON catalogue; generated sample catalogue
 - **Storage:** browser `localStorage`
-- **Tests:** pytest (33 tests: optimiser, plans, quantities, photo analysis, render proxy)
+- **Tests:** pytest (optimiser, plans, quantities, photo analysis, render scenes, room geometry and render server)
 
 No paid APIs, no authentication, no payments.
 
@@ -57,7 +57,7 @@ roomify/
 │   │   └── services/
 │   │       ├── catalog.py             # loads real + sample catalogues
 │   │       ├── images.py              # restricted photo proxy (for PNG export)
-│   │       ├── render.py              # AI render prompt builder and proxy
+│   │       ├── render.py              # floor plan -> render scene (photo coordinates, heights, descriptions)
 │   │       ├── vision/                # palette (Pillow), CLIP + OWL-ViT (optional)
 │   │       └── recommender/
 │   │           ├── base.py            # BaseRecommender interface
@@ -79,7 +79,8 @@ roomify/
 │   ├── context/                       # DesignContext (current design), ToastContext
 │   └── lib/                           # api, arrange, clearance, openings, layout, budget, moodboard, colour
 ├── ai_render/
-│   ├── render_server.py               # SDXL render API (--fake for a no-GPU preview)
+│   ├── render_server.py               # render API: jobs, previews, SDXL inpainting (--fake for no GPU)
+│   ├── room_geometry.py               # camera from the floor outline, plan -> photo projection
 │   ├── roomify_render_colab.ipynb     # run it on Colab's free GPU
 │   └── README.md
 ├── .devcontainer/                     # GitHub Codespaces setup
@@ -228,7 +229,12 @@ Models load lazily, run on CPU, and any failure falls back to colours only. Set 
 
 ## AI room render
 
-See [`ai_render/README.md`](ai_render/README.md). In short: the backend turns the plan into a prompt ("interior design photo of a japandi, light ash wood, linen… bedroom, furnished with a bed (white, particleboard); two nightstands (dark grey, engineered wood)…"), and the render server on Colab runs Depth Anything V2 for a depth map, optionally clears existing furniture (OWL-ViT boxes → SDXL inpainting), then SDXL + depth ControlNet img2img so the room's geometry stays and the furniture changes.
+See [`ai_render/README.md`](ai_render/README.md). In short:
+
+1. **Line up the photo.** You pick which plan wall the photo faces and line up a four-point shape with the floor (SegFormer finds it first). With a typical phone camera's field of view, that shape fixes the camera: the side edges' vanishing point gives the direction into the room, the back edge gives the wall direction, and the back wall's real length gives the scale in centimetres (`room_geometry.py`). The site shows the recovered camera height and distance as a sanity check.
+2. **Project the plan.** The backend converts every piece's floor-plan position into the photo's frame with its real height (`/api/render/prepare`); the render server projects each piece's 3D box into the photo.
+3. **Paint only the pieces.** Optionally LaMa erases the furniture already there. Each piece is then painted inside its own outline only, back to front, with SDXL inpainting. Everything outside the outlines is copied from the photo pixel for pixel, and windows, doors and the ceiling (from the segmentation) are never painted.
+4. **Layout options.** Your floor plan plus auto-arrangements with the main piece on each wall the photo shows. Placement previews are instant (pure geometry); pictures run as jobs on the GPU and the site polls them.
 
 ## Floor plan rules
 
@@ -247,8 +253,7 @@ See [`ai_render/README.md`](ai_render/README.md). In short: the backend turns th
 | POST | `/api/alternatives` | Swap/add options for one item type |
 | POST | `/api/analyze-photo` | Colours, tone, room type, style, existing furniture |
 | GET | `/api/image?url=` | Product photo via the API (IKEA and Unsplash only) |
-| GET | `/api/render/health?url=` | Is the render server up |
-| POST | `/api/render` | AI concept render of the room photo |
+| POST | `/api/render/prepare` | Floor plan -> render scene: piece outlines in the photo's frame, heights, descriptions |
 
 Example request:
 

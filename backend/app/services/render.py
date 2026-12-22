@@ -1,98 +1,117 @@
 """
-AI room render: build a text prompt from the plan and forward the request to a
-render server (ai_render/render_server.py, usually running on Google Colab).
+AI room render: turn the floor plan into a scene for the render server
+(ai_render/render_server.py, usually running on Google Colab).
 
-The render server's address is chosen by the user, so only these are accepted:
-  * https on a tunnel host (trycloudflare.com, ngrok, gradio.live) or a host in
-    the ROOMIFY_RENDER_HOSTS environment variable (comma-separated)
-  * http://localhost or 127.0.0.1 (for `render_server.py --fake` on your machine)
+The browser sends the scene to the render server itself (pictures take a
+minute or more, longer than a hosted API request may stay open). This module
+does the part that needs the catalogue's vocabulary:
+
+  * converts floor-plan positions into the photo's frame ("view" coordinates):
+      u: along the back wall (the wall the photo faces), left to right as seen in the photo
+      v: from the back wall towards the camera
+  * gives every piece its real height and a short description for the AI
 """
 
-import json
-import os
-import urllib.error
-import urllib.request
-from typing import Dict, List
-from urllib.parse import urlparse
+import math
+import re
+from typing import Dict, List, Tuple
 
 from app.core.config import CATEGORIES, ROOM_TYPES, STYLES
 
-TUNNEL_SUFFIXES = (".trycloudflare.com", ".ngrok-free.app", ".ngrok.io", ".ngrok.app", ".gradio.live")
-RENDER_TIMEOUT_S = 600
-
 STYLE_WORDS = {
-    "minimalist": "minimalist, clean lines, uncluttered, pale oak and white",
-    "japandi": "japandi, light ash wood, linen, calm neutral tones, low furniture",
-    "bohemian": "bohemian, rattan, plants, layered patterned textiles, warm earthy colours",
-    "modern": "modern, sleek, walnut and matte black metal, crisp lines",
-    "luxury": "luxurious, velvet, marble, brushed brass, rich deep tones",
-    "cozy": "cozy, warm wood, soft boucle, throws and cushions, warm lamp light",
+    "minimalist": "minimalist style, clean lines, pale oak and white",
+    "japandi": "japandi style, light ash wood, linen, calm neutral tones",
+    "bohemian": "bohemian style, rattan, layered patterned textiles, warm earthy colours",
+    "modern": "modern style, sleek, walnut and matte black metal",
+    "luxury": "luxurious style, velvet, marble, brushed brass",
+    "cozy": "cozy style, warm wood, soft boucle, warm tones",
 }
 
+NEGATIVE_PROMPT = ("people, person, text, watermark, logo, blurry, distorted, deformed, cartoon, lowres, "
+                   "extra objects, duplicate, floating, cut off, wall art, window")
 
-class RenderError(Exception):
-    def __init__(self, message: str, status: int = 502):
-        super().__init__(message)
-        self.status = status
+# Typical heights when a product doesn't list one (cm).
+DEFAULT_HEIGHT_CM = {
+    "sofa": 85, "armchair": 80, "coffee_table": 45, "tv_unit": 55, "side_table": 55, "bed": 100,
+    "wardrobe": 200, "nightstand": 55, "dresser": 85, "desk": 75, "office_chair": 100, "bookshelf": 180,
+    "floor_lamp": 160, "rug": 1, "planter": 90,
+}
 
-
-def check_render_url(url: str) -> str:
-    parsed = urlparse(url.strip())
-    host = (parsed.hostname or "").lower()
-    extra = {h.strip().lower() for h in os.environ.get("ROOMIFY_RENDER_HOSTS", "").split(",") if h.strip()}
-    if parsed.scheme == "http" and host in ("localhost", "127.0.0.1"):
-        return url.strip().rstrip("/")
-    if parsed.scheme == "https" and (host.endswith(TUNNEL_SUFFIXES) or host in extra):
-        return url.strip().rstrip("/")
-    raise RenderError(
-        "Use the https://...trycloudflare.com address the Colab notebook prints "
-        "(or http://localhost:8100 for the preview server).", 400)
+_DIMENSIONS = re.compile(r"\b\d+\s*[x×]\s*\d+(\s*[x×]\s*\d+)?\s*(cm)?\b", re.IGNORECASE)
 
 
-def describe_item(item: Dict) -> str:
-    noun = CATEGORIES.get(item["category"], {}).get("label", item["category"]).lower()
-    colour = item.get("colour", "").split("/")[0].strip().lower()
-    material = item.get("material", "").split(",")[0].strip().lower()
-    count = item.get("quantity", 1)
-    prefix = "two " if count == 2 else f"{count} " if count > 2 else "a "
-    plural = "s" if count > 1 and not noun.endswith("s") else ""
-    details = ", ".join(p for p in (colour, material) if p)
-    return f"{prefix}{noun}{plural}" + (f" ({details})" if details else "")
+def to_view(x: float, y: float, facing: str, length: float, width: float) -> Tuple[float, float]:
+    """Floor-plan point (x along the room's length, y top to bottom) -> (u, v) as seen in the photo."""
+    if facing == "top":
+        return x, y
+    if facing == "bottom":
+        return length - x, width - y
+    if facing == "left":
+        return width - y, x
+    return y, length - x  # right
 
 
-def build_prompt(style: str, room_type: str, items: List[Dict]) -> str:
-    room = ROOM_TYPES[room_type]["label"].lower()
-    pieces = "; ".join(describe_item(i) for i in items if i["category"] != "rug")
-    rugs = [i for i in items if i["category"] == "rug"]
-    rug = f", {describe_item(rugs[0])} on the floor" if rugs else ""
-    return (
-        f"interior design photo of a {STYLE_WORDS.get(style, STYLES[style]['label'])} {room}, "
-        f"furnished with {pieces}{rug}. Realistic, natural daylight, eye-level camera, "
-        "high detail, magazine interior photography"
-    )
+def view_size(facing: str, length: float, width: float) -> Tuple[float, float]:
+    """(back wall length U, room depth V) for the wall the photo faces."""
+    return (length, width) if facing in ("top", "bottom") else (width, length)
 
 
-def _request_json(url: str, payload: Dict = None, timeout: int = 15) -> Dict:
-    data = json.dumps(payload).encode() if payload is not None else None
-    request = urllib.request.Request(url, data=data, method="POST" if data else "GET",
-                                     headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.loads(response.read().decode())
-    except urllib.error.HTTPError as exc:
-        try:
-            detail = json.loads(exc.read().decode()).get("detail")
-        except Exception:  # noqa: BLE001
-            detail = None
-        raise RenderError(detail or f"The render server answered {exc.code}.", 502 if exc.code >= 500 else 400) from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise RenderError("The render server can't be reached. Check the Colab notebook is still running "
-                          "and the address is current (it changes on every restart).") from exc
+def footprint(piece: Dict) -> List[Tuple[float, float]]:
+    """Floor-plan outline of a piece (rotation in 90° steps; round pieces as an octagon)."""
+    quarter = round(piece.get("rotation", 0) / 90) % 2 == 1
+    w, d = (piece["depth_cm"], piece["width_cm"]) if quarter else (piece["width_cm"], piece["depth_cm"])
+    cx, cy = piece["cx"], piece["cy"]
+    if piece.get("shape") == "round":
+        return [(cx + w / 2 * math.cos(a), cy + d / 2 * math.sin(a))
+                for a in (math.pi / 8 + i * math.pi / 4 for i in range(8))]
+    return [(cx - w / 2, cy - d / 2), (cx + w / 2, cy - d / 2), (cx + w / 2, cy + d / 2), (cx - w / 2, cy + d / 2)]
 
 
-def server_health(url: str) -> Dict:
-    return _request_json(f"{check_render_url(url)}/health", timeout=10)
+def describe(piece: Dict) -> str:
+    """Short description for the AI, e.g. 'a grey-beige 3-seat sofa, fabric, wooden legs'."""
+    label = CATEGORIES[piece["category"]]["label"].lower()
+    if piece.get("owned"):
+        return ("an " if label[0] in "aeiou" else "a ") + label
+    words = (piece.get("name") or "").split()
+    if words and words[0].isupper() and len(words) > 1:  # drop the store's product name (MANNARP, SLATTUM, ...)
+        words = words[1:]
+    noun = _DIMENSIONS.sub("", " ".join(words)).strip(" ,").lower() or label
+    if label.split()[-1] not in noun:
+        noun = f"{noun} {label}"
+    colour = (piece.get("colour") or "").split("/")[0].strip().lower()
+    if colour in ("", "multicolour"):
+        colour = ""
+    shape = "round " if piece.get("shape") == "round" and "round" not in noun else ""
+    material = (piece.get("material") or "").strip().lower()
+    head = " ".join(w for w in (colour, shape + noun) if w)
+    article = "an" if head[:1] in "aeiou" else "a"
+    return f"{article} {head}" + (f", {material}" if material else "")
 
 
-def render(url: str, payload: Dict) -> Dict:
-    return _request_json(f"{check_render_url(url)}/render", payload, timeout=RENDER_TIMEOUT_S)
+def prepare_scene(request: Dict) -> Dict:
+    length, width, facing = request["room_length_cm"], request["room_width_cm"], request["facing_wall"]
+    U, V = view_size(facing, length, width)
+    pieces = []
+    for piece in request["pieces"]:
+        if piece.get("owned") and not request.get("include_owned"):
+            continue
+        category = piece["category"]
+        flat = bool(CATEGORIES[category].get("floor") is False)
+        height = 1.0 if flat else float(piece.get("height_cm") or DEFAULT_HEIGHT_CM.get(category, 80))
+        points = [to_view(x, y, facing, length, width) for x, y in footprint(piece)]
+        pieces.append({
+            "id": piece["id"],
+            "label": CATEGORIES[category]["label"],
+            "prompt": describe(piece),
+            "footprint": [[round(u, 1), round(v, 1)] for u, v in points],
+            "height_cm": height,
+            "flat": flat,
+        })
+    room = ROOM_TYPES[request["room_type"]]["label"].lower()
+    style = STYLE_WORDS.get(request["style"], STYLES[request["style"]]["label"])
+    return {
+        "room": {"width_cm": U, "depth_cm": V},
+        "pieces": pieces,
+        "style_prompt": f"{style}, in a {room}",
+        "negative_prompt": NEGATIVE_PROMPT,
+    }

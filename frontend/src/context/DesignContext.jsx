@@ -159,7 +159,10 @@ export function DesignProvider({ children }) {
     });
   }, []);
 
-  const setRender = useCallback((render) => setDesign((d) => ({ ...d, render })), []);
+  const setRender = useCallback(
+    (render) => setDesign((d) => ({ ...d, render: typeof render === "function" ? render(d.render) : render })),
+    [],
+  );
 
   const setLayout = useCallback((layout) => {
     setDesign((d) => ({ ...d, layout: typeof layout === "function" ? layout(d.layout) : layout }));

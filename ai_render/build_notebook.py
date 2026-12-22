@@ -8,6 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 server = (HERE / "render_server.py").read_text(encoding="utf-8")
+geometry = (HERE / "room_geometry.py").read_text(encoding="utf-8")
 
 
 def md(text):
@@ -24,24 +25,27 @@ cells = [
 # roomify. AI room render server
 
 This notebook runs the AI picture feature of Roomify on Google Colab's free GPU.
-It redraws your room photo with the furniture from your plan, using Stable
-Diffusion XL with a depth ControlNet so your walls, window and camera angle stay the same.
+It draws the furniture from your floor plan into your room photo. Your room stays exactly
+as photographed: only the inside of each piece's outline is painted, and windows, doors
+and the ceiling are never touched.
 
 **Steps**
 1. `Runtime > Change runtime type > T4 GPU`, then `Save`.
 2. `Runtime > Run all`.
 3. When the last cell prints a `https://...trycloudflare.com` address and says the models are ready,
-   copy the address into Roomify (Your design > AI picture > Render server address).
+   copy the address into Roomify (Your design > See it in your room > Render server address).
 4. Keep this tab open while you use it. Close it (or `Runtime > Disconnect`) when you're done.
 
-The first run downloads about 8 GB of models, which takes 5 to 10 minutes. Each picture then takes
-about 30 to 60 seconds. The address changes every time you restart the notebook.
+The first run downloads about 7.5 GB of models, which takes 5 to 10 minutes. Each picture then
+takes about 15 to 25 seconds per piece of furniture. The address changes every time you restart the notebook.
 """),
     code("!nvidia-smi -L || echo 'No GPU: Runtime > Change runtime type > T4 GPU'"),
     code("""
-!pip install -q "diffusers>=0.30" "transformers>=4.44,<6" accelerate safetensors fastapi "uvicorn[standard]" pillow
+!pip install -q "diffusers>=0.30" "transformers>=4.44,<6" accelerate safetensors fastapi "uvicorn[standard]" pillow numpy
 !wget -q -O cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x cloudflared
 """),
+    md("Room geometry: where each piece of the floor plan lands in the photo (`ai_render/room_geometry.py`):"),
+    code("%%writefile room_geometry.py\n" + geometry),
     md("The render server (the same file as `ai_render/render_server.py` in the Roomify repo):"),
     code("%%writefile render_server.py\n" + server),
     code("""

@@ -13,6 +13,13 @@ function read(key, fallback) {
   }
 }
 
+/** AI pictures are large: keep the two newest, without their placement guides, so storage doesn't fill up. */
+function compact(design) {
+  if (!design?.render?.results?.length) return design;
+  const results = design.render.results.slice(0, 2).map(({ guide: _guide, ...rest }) => rest);
+  return { ...design, render: { ...design.render, results } };
+}
+
 function write(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
@@ -35,7 +42,7 @@ export function saveDesign(design) {
   const now = new Date().toISOString();
   const id = design.id ?? (crypto.randomUUID?.() ?? String(Date.now()));
   const existing = designs.find((d) => d.id === id);
-  const stored = { ...design, id, createdAt: existing?.createdAt ?? now, updatedAt: now };
+  const stored = { ...compact(design), id, createdAt: existing?.createdAt ?? now, updatedAt: now };
   write(DESIGNS_KEY, [stored, ...designs.filter((d) => d.id !== id)]);
   return stored;
 }
@@ -48,7 +55,7 @@ export function deleteDesign(id) {
 export const loadDraft = () => read(DRAFT_KEY, null);
 export function saveDraft(draft) {
   try {
-    write(DRAFT_KEY, draft);
+    write(DRAFT_KEY, compact(draft));
   } catch {
     // A full disk shouldn't interrupt editing; the draft just isn't kept.
   }

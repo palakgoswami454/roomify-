@@ -19,7 +19,7 @@ import { CATEGORIES, ROOM_BY_ID, STYLE_BY_ID } from "../lib/constants";
 import { formatINR, formatMeters } from "../lib/format";
 
 export default function Design() {
-  const { design, hasPlan, replaceItem, removeItem, addItem, selectPlan, setQuantity, setRender } = useDesign();
+  const { design, hasPlan, replaceItem, removeItem, addItem, selectPlan, setQuantity } = useDesign();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [modal, setModal] = useState(null); // { mode: "replace" | "add", item? }
@@ -165,7 +165,7 @@ export default function Design() {
           <BudgetPanel summary={summary} budget={setup.budget} />
         </div>
 
-        <AIRender setup={setup} items={items} render={design.render} onRendered={setRender} />
+        <AIRender />
 
         {setup.owned?.length > 0 && (
           <p className="mt-6 rounded-2xl bg-sage-soft/60 px-5 py-3 text-sm text-olive">

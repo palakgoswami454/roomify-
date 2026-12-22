@@ -105,28 +105,31 @@ export const proxiedImage = (url) => (url ? `${API_BASE}/image?url=${encodeURICo
 export const analyzePhoto = (dataUrl) =>
   request("/analyze-photo", { method: "POST", body: { image: dataUrl }, timeout: 180000 });
 
-
-/** Is the AI render server (Colab notebook or the local preview server) up, and are its models loaded? */
-export const renderServerHealth = (url) => request(`/render/health?url=${encodeURIComponent(url)}`, { timeout: 20000 });
-
-/** Redraw the room photo with the plan's furniture. Can take a minute or two on a free GPU. */
-export const renderRoom = ({ renderUrl, photo, setup, items, clearFurniture, strength }) =>
-  request("/render", {
+/** Floor plan -> scene for the AI render server (positions as seen in the photo, heights, descriptions). */
+export const prepareRender = ({ setup, pieces, layout, facing, includeOwned }) =>
+  request("/render/prepare", {
     method: "POST",
-    timeout: 600000,
     body: {
-      render_url: renderUrl,
-      image: photo,
       style: setup.style,
       room_type: setup.roomType,
-      items: items.map((i) => ({
-        category: i.category,
-        name: i.name,
-        colour: i.colour,
-        material: i.material,
-        quantity: i.quantity ?? 1,
+      room_length_cm: setup.lengthCm,
+      room_width_cm: setup.widthCm,
+      facing_wall: facing,
+      include_owned: includeOwned,
+      pieces: pieces.filter((p) => layout[p.id]).map((p) => ({
+        id: p.id,
+        category: p.category,
+        name: p.name ?? "",
+        colour: p.colour ?? "",
+        material: p.material ?? "",
+        width_cm: p.width_cm,
+        depth_cm: p.depth_cm,
+        height_cm: p.height_cm ?? null,
+        shape: p.shape === "round" ? "round" : "rect",
+        cx: layout[p.id].cx,
+        cy: layout[p.id].cy,
+        rotation: layout[p.id].rotation ?? 0,
+        owned: Boolean(p.owned),
       })),
-      clear_furniture: clearFurniture,
-      strength,
     },
   });

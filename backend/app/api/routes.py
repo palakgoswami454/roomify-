@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.core.config import CATEGORIES, ROOM_TYPES, STYLES
 from app.schemas import (AlternativesRequest, PhotoAnalysis, PhotoRequest, Product, RecommendRequest,
-                         RecommendResponse, RenderRequest, RenderResponse)
+                         RecommendResponse, RenderPrepareRequest, RenderPrepareResponse)
 from app.services.catalog import FurnitureCatalog, get_catalog
 from app.services.recommender import BaseRecommender, get_recommender
 from app.services import render as render_service
@@ -86,24 +86,9 @@ def proxy_image(url: str = Query(min_length=10, max_length=600)):
     return Response(content=data, media_type=content_type, headers={"Cache-Control": "public, max-age=86400"})
 
 
-@router.get("/render/health")
-def render_health(url: str = Query(min_length=10, max_length=300)):
-    """Ask a render server whether its models are loaded."""
-    try:
-        return render_service.server_health(url)
-    except render_service.RenderError as exc:
-        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
-
-
-@router.post("/render", response_model=RenderResponse)
-def render_room(request: RenderRequest):
-    """Redraw the room photo with the plan's furniture (AI concept render)."""
-    items = [i.model_dump() for i in request.items]
-    prompt = render_service.build_prompt(request.style, request.room_type, items)
-    payload = {"image": request.image, "prompt": prompt, "clear_furniture": request.clear_furniture,
-               "strength": request.strength, "seed": request.seed}
-    try:
-        result = render_service.render(request.render_url, payload)
-    except render_service.RenderError as exc:
-        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
-    return {**result, "prompt": prompt}
+@router.post("/render/prepare", response_model=RenderPrepareResponse)
+def render_prepare(request: RenderPrepareRequest):
+    """Floor plan -> scene for the AI render server: positions as seen in the photo, heights, descriptions."""
+    if not any(not p.owned or request.include_owned for p in request.pieces):
+        raise HTTPException(status_code=422, detail="Add at least one new piece to draw.")
+    return render_service.prepare_scene(request.model_dump())

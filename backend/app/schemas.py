@@ -224,28 +224,52 @@ class PhotoAnalysis(BaseModel):
 # --------------------------------------------------------------------------- #
 # AI room render
 # --------------------------------------------------------------------------- #
-class RenderItem(BaseModel):
+class RenderPiece(BaseModel):
+    """One piece of furniture where the floor plan puts it."""
+    id: str = Field(min_length=1, max_length=80)
     category: str
     name: str = ""
     colour: str = ""
     material: str = ""
-    quantity: int = Field(default=1, ge=1, le=4)
+    width_cm: float = Field(gt=0, le=1000)
+    depth_cm: float = Field(gt=0, le=1000)
+    height_cm: Optional[float] = Field(default=None, gt=0, le=400)
+    shape: Literal["rect", "round"] = "rect"
+    cx: float
+    cy: float
+    rotation: int = 0
+    owned: bool = False
+
+    @field_validator("category")
+    @classmethod
+    def _known_category(cls, value):
+        if value not in CATEGORIES:
+            raise ValueError(f"Unknown category '{value}'.")
+        return value
 
 
-class RenderRequest(BaseModel):
-    render_url: str = Field(min_length=10, max_length=300)
-    image: str = Field(min_length=100, max_length=12_000_000)
+class RenderPrepareRequest(BaseModel):
     style: Style
     room_type: RoomType
-    items: List[RenderItem] = Field(min_length=1, max_length=20)
-    clear_furniture: bool = False
-    strength: float = Field(default=0.75, ge=0.3, le=0.95)
-    seed: Optional[int] = None
+    room_length_cm: float = Field(gt=50, le=3000)
+    room_width_cm: float = Field(gt=50, le=3000)
+    facing_wall: Literal["top", "right", "bottom", "left"] = Field(
+        description="The floor-plan wall the photo looks at (the back wall in the photo)")
+    pieces: List[RenderPiece] = Field(min_length=1, max_length=30)
+    include_owned: bool = Field(default=False, description="Redraw furniture you already own (when clearing the room)")
 
 
-class RenderResponse(BaseModel):
-    image: str
+class RenderScenePiece(BaseModel):
+    id: str
+    label: str
     prompt: str
-    seconds: float
-    seed: int
-    cleared: bool
+    footprint: List[List[float]]
+    height_cm: float
+    flat: bool
+
+
+class RenderPrepareResponse(BaseModel):
+    room: Dict[str, float]
+    pieces: List[RenderScenePiece]
+    style_prompt: str
+    negative_prompt: str

@@ -182,7 +182,7 @@ class Arranger {
 
 const ANCHORS = ["bed", "sofa", "desk"];
 
-export function autoArrange(pieces, room, openings = []) {
+export function autoArrange(pieces, room, openings = [], { anchorWall } = {}) {
   const arr = new Arranger(room, openings);
   const left = [...pieces];
   const take = (category) => {
@@ -209,7 +209,13 @@ export function autoArrange(pieces, room, openings = []) {
         })
       : null;
     let placed = null;
-    if (prefer) {
+    if (anchorWall) {
+      const spot = arr.alongWall(anchorPiece, anchorWall);
+      if (spot) placed = { wall: anchorWall, placement: arr.put(anchorPiece, spot) };
+    }
+    if (placed) {
+      // Placed on the requested wall.
+    } else if (prefer) {
       for (const wall of prefer) {
         const spot = arr.alongWall(anchorPiece, wall);
         if (spot) {
@@ -327,4 +333,61 @@ export function autoArrange(pieces, room, openings = []) {
   left.forEach((p) => arr.againstBestWall(p) ?? arr.anywhere(p));
 
   return arr.result;
+}
+
+// --------------------------------------------------------------------------- //
+// Layout options for the AI picture: the user's own floor plan plus arrangements
+// with the main piece on each wall the photo shows (never the wall behind the camera).
+// --------------------------------------------------------------------------- //
+const VIEW_LEFT = { top: "left", right: "top", bottom: "right", left: "bottom" };
+const VIEW_RIGHT = { top: "right", right: "bottom", bottom: "left", left: "top" };
+
+/** The plan walls as seen in a photo facing `facing`: { back, left, right, camera }. */
+export const wallsInView = (facing) => ({
+  back: facing,
+  left: VIEW_LEFT[facing],
+  right: VIEW_RIGHT[facing],
+  camera: OPPOSITE[facing],
+});
+
+const layoutKey = (layout, ids) =>
+  ids.map((id) => {
+    const p = layout[id];
+    return p ? `${Math.round(p.cx / 5)},${Math.round(p.cy / 5)},${p.rotation}` : "-";
+  }).join("|");
+
+const touchesWall = (box, wall, room) => ({
+  top: box.y1 < 1,
+  bottom: box.y2 > room.widthCm - 1,
+  left: box.x1 < 1,
+  right: box.x2 > room.lengthCm - 1,
+})[wall];
+
+export function layoutOptions(pieces, room, openings, facing, current) {
+  const ids = pieces.map((p) => p.id).sort();
+  const anchor = ANCHORS.map((c) => pieces.find((p) => p.category === c && !p.owned)).find(Boolean);
+  const view = wallsInView(facing);
+  const candidates = [{ key: "current", label: "Your floor plan", note: "As arranged on the Floor plan page", layout: current }];
+  if (anchor) {
+    const name = CATEGORIES[anchor.category]?.label ?? "Main piece";
+    for (const [where, wall] of [["back", view.back], ["left", view.left], ["right", view.right]]) {
+      const layout = autoArrange(pieces, room, openings, { anchorWall: wall });
+      if (!layout[anchor.id] || !touchesWall(bounds(anchor, layout[anchor.id]), wall, room)) continue;
+      candidates.push({
+        key: where,
+        label: `${name} on the ${where === "back" ? "far" : where} wall`,
+        note: where === "back" ? "Facing the camera" : `Along the ${where} wall of your photo`,
+        layout,
+      });
+    }
+  } else {
+    candidates.push({ key: "auto", label: "Auto-arranged", note: "A designer-style starting layout", layout: autoArrange(pieces, room, openings) });
+  }
+  const seen = new Set();
+  return candidates.filter((c) => {
+    const key = layoutKey(c.layout, ids);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
